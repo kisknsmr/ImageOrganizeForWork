@@ -29,17 +29,20 @@ _INVALID_FOLDER_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 def capabilities() -> dict:
     """整理モードごとの利用可否を返す。"""
+    onnx_ok = (
+        importlib.util.find_spec("onnxruntime") is not None
+        and importlib.util.find_spec("tokenizers") is not None
+        and importlib.util.find_spec("huggingface_hub") is not None
+    )
     torch_ok = (
         importlib.util.find_spec("torch") is not None
         and importlib.util.find_spec("transformers") is not None
     )
     return {
         "time": True,
-        # 内容ベース/ハイブリッドは CLIP（torch + transformers）が必要。
-        # 現状 AIWorker が QThread 依存のため API サーバーからは常に無効。
-        "content": False,
-        "hybrid": False,
-        "ai_dependencies_installed": torch_ok,
+        "content": onnx_ok,
+        "hybrid": onnx_ok,
+        "ai_dependencies_installed": onnx_ok or torch_ok,
     }
 
 

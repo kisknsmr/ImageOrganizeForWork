@@ -19,7 +19,7 @@ from PIL import Image, ImageOps
 from src.config import config
 from src.database import DatabaseManager
 from src.image_formats import decode_grayscale
-from src.utils import format_eta, path_under_root
+from src.utils import format_eta, is_ai_sorted_dirname, is_in_ai_folder, path_under_root
 
 logger = logging.getLogger(__name__)
 
@@ -56,10 +56,17 @@ def run_scan(
     # 探索フェーズは総数が未知でパーセントを出せないため、
     # 発見件数を時間ベース（約0.4秒毎）で通知して「動いている」ことを見せる。
     last_walk_emit = time.time()
-    for current_root, _dirs, files in os.walk(root):
+    for current_root, dirs, files in os.walk(root):
         if stopper():
             return {"stopped": True, "registered": 0}
-        if config.TRASH_FOLDER_NAME in current_root:
+        # ゴミ箱および AI 分類済みフォルダ(_AI_*)には降りない（次回走査の高速化）
+        dirs[:] = [
+            d for d in dirs
+            if d != config.TRASH_FOLDER_NAME and not is_ai_sorted_dirname(d, config.AI_FOLDER_PREFIX)
+        ]
+        if config.TRASH_FOLDER_NAME in current_root or is_in_ai_folder(
+            os.path.join(current_root, "_"), config.AI_FOLDER_PREFIX
+        ):
             continue
         for filename in files:
             ext = os.path.splitext(filename)[1].lower()
@@ -120,8 +127,14 @@ def count_disk_files(root_path: str) -> int:
     """フォルダ配下の対象拡張子ファイル数をカウントする（DB登録は行わない、事前確認用）。"""
     root = os.path.normpath(root_path)
     count = 0
-    for current_root, _dirs, files in os.walk(root):
-        if config.TRASH_FOLDER_NAME in current_root:
+    for current_root, dirs, files in os.walk(root):
+        dirs[:] = [
+            d for d in dirs
+            if d != config.TRASH_FOLDER_NAME and not is_ai_sorted_dirname(d, config.AI_FOLDER_PREFIX)
+        ]
+        if config.TRASH_FOLDER_NAME in current_root or is_in_ai_folder(
+            os.path.join(current_root, "_"), config.AI_FOLDER_PREFIX
+        ):
             continue
         for filename in files:
             ext = os.path.splitext(filename)[1].lower()

@@ -186,7 +186,10 @@ export function FolderDropPanel({
   const searching = filter.trim().length > 0
   const isExpanded = (path: string) => searching || !collapsed.has(path)
 
-  const rows = useMemo(() => flatten(visibleTree, isExpanded), [visibleTree, collapsed, searching])
+  const rows = useMemo(
+    () => flatten(visibleTree, (path) => searching || !collapsed.has(path)),
+    [visibleTree, collapsed, searching],
+  )
 
   const toggleNode = (path: string) => {
     setCollapsed((prev) => {

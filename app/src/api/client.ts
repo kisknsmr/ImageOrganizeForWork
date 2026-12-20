@@ -1,4 +1,8 @@
 import type {
+  AiCapabilities,
+  AiCategoryApplyResult,
+  AiDiscoverResponse,
+  AiUndoResult,
   AppSettings,
   BlurryResponse,
   DuplicatesResponse,
@@ -13,6 +17,11 @@ import type {
   OrganizeCapabilities,
   OrganizePreview,
   PagedFiles,
+  PeopleCapabilities,
+  PeopleExportMode,
+  PeopleExportResult,
+  PeopleListResponse,
+  PeopleUndoResult,
   PreprocessCheck,
   PreprocessMode,
   ScanCheck,
@@ -21,7 +30,8 @@ import type {
   TinyResponse,
 } from '../types'
 
-const API_BASE = 'http://127.0.0.1:8765'
+export const API_PORT = import.meta.env.VITE_API_PORT ?? '18765'
+export const API_BASE = `http://127.0.0.1:${API_PORT}`
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response
@@ -155,6 +165,98 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ destination_root: destinationRoot, groups }),
     }),
+  aiCapabilities: () => request<AiCapabilities>('/api/ai/capabilities'),
+  aiEmbedStart: () =>
+    request<{ started: boolean; pending?: number; message?: string; job: ScanJob }>(
+      '/api/ai/embed/start',
+      { method: 'POST' },
+    ),
+  aiEmbedReset: () => request<{ ok: boolean; cleared: number }>('/api/ai/embed/reset', { method: 'POST' }),
+  aiDiscoverCategories: (opts: {
+    minScore?: number
+    minCategoryCount?: number
+    includeUnknownClusters?: boolean
+    onlyUnsorted?: boolean
+    maxPreviewItems?: number
+  } = {}) => {
+    const p = new URLSearchParams()
+    if (opts.minScore != null) p.set('min_score', String(opts.minScore))
+    if (opts.minCategoryCount != null) p.set('min_category_count', String(opts.minCategoryCount))
+    if (opts.includeUnknownClusters != null)
+      p.set('include_unknown_clusters', opts.includeUnknownClusters ? 'true' : 'false')
+    if (opts.onlyUnsorted != null) p.set('only_unsorted', opts.onlyUnsorted ? 'true' : 'false')
+    if (opts.maxPreviewItems != null) p.set('max_preview_items', String(opts.maxPreviewItems))
+    return request<AiDiscoverResponse>(`/api/ai/categories/discover?${p.toString()}`)
+  },
+  aiAddConcept: (name: string, prompt?: string) =>
+    request<{ ok: boolean; name: string; prompt?: string | null }>('/api/ai/concepts', {
+      method: 'POST',
+      body: JSON.stringify({ name, prompt: prompt || null }),
+    }),
+  aiDeleteConcept: (name: string) =>
+    request<{ ok: boolean; removed: boolean }>(`/api/ai/concepts/${encodeURIComponent(name)}`, {
+      method: 'DELETE',
+    }),
+  aiApplyCategories: (
+    destinationRoot: string,
+    categories: Array<{ name: string; file_ids: number[] }>,
+  ) =>
+    request<AiCategoryApplyResult>('/api/ai/categories/apply', {
+      method: 'POST',
+      body: JSON.stringify({ destination_root: destinationRoot, categories }),
+    }),
+  aiUndoMoveBatch: (batchId: string) =>
+    request<AiUndoResult>(`/api/ai/moves/${encodeURIComponent(batchId)}/undo`, {
+      method: 'POST',
+    }),
+  peopleCapabilities: () => request<PeopleCapabilities>('/api/people/capabilities'),
+  peopleScanStart: (similarityThreshold = 0.42, minFaces = 2) =>
+    request<{ started: boolean; pending?: number; message?: string; job: ScanJob }>(
+      `/api/people/scan/start?similarity_threshold=${similarityThreshold}&min_faces=${minFaces}`,
+      { method: 'POST' },
+    ),
+  peopleCluster: (similarityThreshold: number, minFaces: number) =>
+    request<{
+      ok: boolean
+      total_faces: number
+      people_count: number
+      clustered_faces: number
+      unassigned_faces: number
+    }>('/api/people/cluster', {
+      method: 'POST',
+      body: JSON.stringify({ similarity_threshold: similarityThreshold, min_faces: minFaces }),
+    }),
+  peopleList: (includeIgnored = false) =>
+    request<PeopleListResponse>(`/api/people?include_ignored=${includeIgnored ? 'true' : 'false'}`),
+  personRename: (personId: number, name: string) =>
+    request<{ ok: boolean; id: number; name: string }>(`/api/people/${personId}/rename`, {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+  personIgnore: (personId: number, ignored: boolean) =>
+    request<{ ok: boolean; id: number; ignored: boolean }>(`/api/people/${personId}/ignore`, {
+      method: 'POST',
+      body: JSON.stringify({ ignored }),
+    }),
+  peopleMerge: (targetPersonId: number, sourcePersonIds: number[]) =>
+    request<{ ok: boolean; target_person_id: number; merged_faces: number }>('/api/people/merge', {
+      method: 'POST',
+      body: JSON.stringify({ target_person_id: targetPersonId, source_person_ids: sourcePersonIds }),
+    }),
+  peopleExport: (
+    destinationRoot: string,
+    mode: PeopleExportMode,
+    people: Array<{ name: string; file_ids: number[] }>,
+  ) =>
+    request<PeopleExportResult>('/api/people/export', {
+      method: 'POST',
+      body: JSON.stringify({ destination_root: destinationRoot, mode, people }),
+    }),
+  peopleUndoExport: (batchId: string) =>
+    request<PeopleUndoResult>(`/api/people/export/${encodeURIComponent(batchId)}/undo`, {
+      method: 'POST',
+    }),
+  faceAvatarUrl: (faceId: number, size = 192) => `${API_BASE}/api/faces/${faceId}/avatar?size=${size}`,
   previewUrl: (id: number) => `${API_BASE}/api/files/${id}/preview`,
   thumbnailUrl: (id: number) => `${API_BASE}/api/files/${id}/thumbnail`,
 }

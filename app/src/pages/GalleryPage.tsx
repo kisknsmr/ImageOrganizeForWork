@@ -1,12 +1,12 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { api } from '../api/client'
 import { FolderDropPanel } from '../components/FolderDropPanel'
 import { PaneResizer } from '../components/PaneResizer'
 import { PageSizeSelect } from '../components/PageSizeSelect'
 import { PreviewPane } from '../components/PreviewPane'
-import { ResizableLayout } from '../components/ResizableLayout'
 import { QueryState } from '../components/QueryState'
+import { ResizableLayout } from '../components/ResizableLayout'
 import { ViewControls } from '../components/ViewControls'
 import { getApiErrorMessage, useToast } from '../components/useToast'
 import { useDraggableFiles } from '../hooks/useDraggableFiles'
@@ -16,23 +16,46 @@ import { useResizablePane } from '../hooks/useResizablePane'
 import { useViewMode } from '../hooks/useViewMode'
 import type { FileItem } from '../types'
 
+type FilterKind = 'all' | 'none' | 'keep' | 'discard' | 'skip'
+
+const FILTER_CHIPS: Array<{ id: FilterKind; label: string; dot?: string }> = [
+  { id: 'all', label: 'すべて' },
+  { id: 'none', label: '未処理' },
+  { id: 'keep', label: 'Keep', dot: 'keep' },
+  { id: 'discard', label: 'Discard', dot: 'discard' },
+  { id: 'skip', label: 'Skip', dot: 'skip' },
+]
+
 export function GalleryPage() {
   const toast = useToast()
+  const queryClient = useQueryClient()
   const view = useViewMode('gallery')
   const pane = useResizablePane('gallery')
   const fitPageSize = useFitPageSize(view.mode, view.size, pane.width ?? 320)
   const { pageSize, setting: pageSizeSetting, setPageSize } = usePageSize('gallery', fitPageSize)
   const [page, setPage] = useState(1)
+  const [filter, setFilter] = useState<FilterKind>('all')
+  const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<FileItem | null>(null)
   const [selectedIds, setSelectedIds] = useState<number[]>([])
   const [showFolderPanel, setShowFolderPanel] = useState(false)
+
   const params = useMemo(() => {
     const p = new URLSearchParams()
     p.set('page', String(page))
     p.set('limit', String(pageSize))
+    if (filter === 'none') {
+      p.set('untriaged_only', 'true')
+    } else if (filter !== 'all') {
+      p.set('triage_status', filter)
+    }
     return p
-  }, [page, pageSize])
-  const files = useQuery({ queryKey: ['files', page, pageSize], queryFn: () => api.files(params) })
+  }, [page, pageSize, filter])
+
+  const files = useQuery({
+    queryKey: ['files', page, pageSize, filter],
+    queryFn: () => api.files(params),
+  })
   const totalPages = Math.max(1, Math.ceil((files.data?.total ?? 0) / pageSize))
   const folders = useQuery({
     queryKey: ['folders'],
@@ -58,6 +81,19 @@ export function GalleryPage() {
     },
   })
 
+  const quickTriageMutation = useMutation({
+    mutationFn: ({ id, action }: { id: number; action: 'keep' | 'discard' }) => api.triage(id, action),
+    onSuccess: async (_res, vars) => {
+      toast.success(vars.action === 'keep' ? 'Keep に設定しました' : 'Discard に設定しました', 'Gallery')
+      await files.refetch()
+      queryClient.invalidateQueries({ queryKey: ['stats'] })
+      queryClient.invalidateQueries({ queryKey: ['files', 'discard'] })
+    },
+    onError: (error) => {
+      toast.error(getApiErrorMessage(error), '判定の更新に失敗しました')
+    },
+  })
+
   const onDragStart = useDraggableFiles(selectedIds)
 
   const toggleSelected = (id: number) => {
@@ -72,24 +108,52 @@ export function GalleryPage() {
     folders.refetch()
   }
 
-  const items = files.data?.items ?? []
+  const rawItems = useMemo(() => files.data?.items ?? [], [files.data?.items])
+  const needle = search.trim().toLowerCase()
+  const items = useMemo(() => {
+    if (!needle) return rawItems
+    return rawItems.filter(
+      (item) =>
+        item.filename.toLowerCase().includes(needle) || item.path.toLowerCase().includes(needle),
+    )
+  }, [rawItems, needle])
 
   return (
     <section className="page wide">
-      <header className="page-header">
-        <h2>Gallery</h2>
-        <p className="page-subtitle">サムネイルを一覧し、右ペインでプレビューとファイル情報を確認します。Ctrl+クリックで複数選択し、フォルダへドラッグできます。</p>
-      </header>
       <div className="toolbar">
-        <div className="toolbar-group">
-          <span className="status-chip">
-            <span className="status-dot" />
-            Loaded {items.length} items
-          </span>
-          <span className="muted">Page {page} / {totalPages}</span>
-          {selectedIds.length > 0 && <span className="muted">Selected: {selectedIds.length}</span>}
+        <div className="toolbar-group gallery-filter-bar">
+          <input
+            type="search"
+            className="input gallery-search-input"
+            placeholder="ファイル名・フォルダで絞り込み..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label="ファイル名やフォルダで絞り込み"
+          />
+          <div className="filter-chips" role="group" aria-label="判定ステータスで絞り込み">
+            {FILTER_CHIPS.map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                className={`fchip ${filter === chip.id ? 'active' : ''}`}
+                onClick={() => {
+                  setFilter(chip.id)
+                  setPage(1)
+                }}
+              >
+                {chip.dot && <span className={`status-bead ${chip.dot}`} aria-hidden="true" />}
+                {chip.label}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="toolbar-group">
+          <span className="muted" style={{ fontSize: 12 }}>
+            {(files.data?.total ?? 0).toLocaleString()} 件 · Page {page}/{totalPages}
+          </span>
+          {selectedIds.length > 0 && (
+            <span className="status-chip">選択 {selectedIds.length}</span>
+          )}
           <ViewControls
             mode={view.mode}
             size={view.size}
@@ -114,7 +178,11 @@ export function GalleryPage() {
           >
             {showFolderPanel ? 'パネルを隠す' : 'フォルダパネル'}
           </button>
-          <button className="button secondary" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+          <button
+            className="button secondary"
+            disabled={page <= 1}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+          >
             Prev
           </button>
           <button
@@ -126,6 +194,7 @@ export function GalleryPage() {
           </button>
         </div>
       </div>
+
       <ResizableLayout className={`gallery-layout ${showFolderPanel ? 'with-folder' : ''}`} pane={pane}>
         <div>
           <QueryState
@@ -134,19 +203,25 @@ export function GalleryPage() {
             error={files.error}
             isEmpty={!files.isPending && !files.isError && items.length === 0}
             loadingMessage="ギャラリーを読み込み中..."
-            emptyMessage="表示できる画像がありません。"
+            emptyMessage="該当する画像がありません。"
           />
-          {!files.isPending && !files.isError && (
+          {!files.isPending && !files.isError && items.length > 0 && (
             <div
               className={view.mode === 'grid' ? 'thumb-grid' : 'thumb-list'}
-              style={view.mode === 'grid' ? ({ ['--thumb-size' as string]: `${view.size}px` } as React.CSSProperties) : undefined}
+              style={
+                view.mode === 'grid'
+                  ? ({ ['--thumb-size' as string]: `${view.size}px` } as React.CSSProperties)
+                  : undefined
+              }
             >
               {items.map((item) => {
                 const isSelected = selectedIds.includes(item.id)
                 return (
-                  <button
+                  <div
                     key={item.id}
-                    className={`thumb-item ${isSelected ? 'selected' : ''}`}
+                    role="button"
+                    tabIndex={0}
+                    className={`thumb-item gallery-card ${isSelected ? 'selected' : ''}`}
                     draggable
                     onDragStart={onDragStart(item.id)}
                     onClick={(e) => {
@@ -156,11 +231,51 @@ export function GalleryPage() {
                         setSelected(item)
                       }
                     }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        setSelected(item)
+                      }
+                    }}
                   >
-                    <img src={api.thumbnailUrl(item.id)} alt={item.filename} loading="lazy" />
+                    <div className="thumb-media">
+                      {item.triage_status && (
+                        <span
+                          className={`status-bead thumb-status-dot ${item.triage_status}`}
+                          title={item.triage_status}
+                        />
+                      )}
+                      <img src={api.thumbnailUrl(item.id)} alt={item.filename} loading="lazy" />
+                      <div className="quick-actions">
+                        <button
+                          type="button"
+                          className="qa-btn qa-keep"
+                          title="Keep に設定"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            quickTriageMutation.mutate({ id: item.id, action: 'keep' })
+                          }}
+                        >
+                          ✓
+                        </button>
+                        <button
+                          type="button"
+                          className="qa-btn qa-discard"
+                          title="Discard に設定"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            quickTriageMutation.mutate({ id: item.id, action: 'discard' })
+                          }}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
                     <span>{item.filename}</span>
-                    <p className="thumb-meta">{item.content_type ?? item.extension}</p>
-                  </button>
+                    <p className="thumb-meta">
+                      {item.triage_status ? item.triage_status.toUpperCase() : item.content_type ?? item.extension}
+                    </p>
+                  </div>
                 )
               })}
             </div>
@@ -172,8 +287,6 @@ export function GalleryPage() {
           onReset={pane.reset}
           isResizing={pane.isResizing}
         />
-        {/* プレビューは常に出す。フォルダパネルは置き換えではなく列を足す
-            （置き換えると、ドラッグ元の画像を確認しながら移動できない） */}
         <PreviewPane item={selected} />
         {showFolderPanel && (
           <FolderDropPanel

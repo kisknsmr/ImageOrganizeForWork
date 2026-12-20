@@ -23,7 +23,7 @@ from PIL import Image, ImageOps
 
 from .config import config
 from .database import DatabaseManager
-from .services import organize_service
+from .services import ai_category_service, face_service, organize_service
 from .services.duplicate_service import run_full_hash
 from .services.preprocess_service import (
     remove_empty_dirs,
@@ -100,6 +100,50 @@ class OrganizeApplyGroup(BaseModel):
 class OrganizeApplyRequest(BaseModel):
     destination_root: str = Field(..., min_length=1)
     groups: list[OrganizeApplyGroup] = Field(..., min_length=1)
+
+
+class CustomConceptRequest(BaseModel):
+    name: str = Field(..., min_length=1)
+    prompt: Optional[str] = None
+
+
+class AiCategoryApplyItem(BaseModel):
+    name: str = Field(..., min_length=1)
+    file_ids: list[int] = Field(..., min_length=1)
+
+
+class AiCategoryApplyRequest(BaseModel):
+    destination_root: str = Field(..., min_length=1)
+    categories: list[AiCategoryApplyItem] = Field(..., min_length=1)
+
+
+class FaceClusterRequest(BaseModel):
+    similarity_threshold: float = Field(0.42, ge=0.25, le=0.75)
+    min_faces: int = Field(2, ge=1, le=50)
+
+
+class PersonRenameRequest(BaseModel):
+    name: str = Field(..., min_length=1)
+
+
+class PersonIgnoreRequest(BaseModel):
+    ignored: bool = True
+
+
+class PeopleMergeRequest(BaseModel):
+    target_person_id: int
+    source_person_ids: list[int] = Field(..., min_length=1)
+
+
+class PeopleExportItem(BaseModel):
+    name: str = Field(..., min_length=1)
+    file_ids: list[int] = Field(..., min_length=1)
+
+
+class PeopleExportRequest(BaseModel):
+    destination_root: str = Field(..., min_length=1)
+    mode: Literal["hardlink", "copy", "move"] = "hardlink"
+    people: list[PeopleExportItem] = Field(..., min_length=1)
 
 
 @dataclass
@@ -238,7 +282,13 @@ jobs = JobManager()
 app = FastAPI(title="PhotoSortX API", version="3.0.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:1420", "http://127.0.0.1:1420", "tauri://localhost", "https://tauri.localhost"],
+    allow_origins=[
+        "http://localhost:1420",
+        "http://127.0.0.1:1420",
+        "tauri://localhost",
+        "http://tauri.localhost",
+        "https://tauri.localhost",
+    ],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -294,6 +344,30 @@ def _run_empty_dir_cleaner(root_path: str) -> None:
 
 def _run_full_hash() -> None:
     result = run_full_hash(db, status_cb=jobs.set_status, progress_cb=jobs.set_progress)
+    jobs.set_result(result)
+
+
+def _run_ai_embed() -> None:
+    result = ai_category_service.run_embedding_job(
+        db,
+        status_cb=jobs.set_status,
+        progress_cb=jobs.set_progress,
+        should_stop=jobs.should_stop,
+        wait_if_paused=jobs.wait_if_paused,
+    )
+    jobs.set_result(result)
+
+
+def _run_face_scan(similarity_threshold: float, min_faces: int) -> None:
+    result = face_service.run_face_scan_job(
+        db,
+        status_cb=jobs.set_status,
+        progress_cb=jobs.set_progress,
+        should_stop=jobs.should_stop,
+        wait_if_paused=jobs.wait_if_paused,
+        auto_cluster_threshold=similarity_threshold,
+        auto_cluster_min_faces=min_faces,
+    )
     jobs.set_result(result)
 
 
@@ -1058,6 +1132,267 @@ def organize_apply(payload: OrganizeApplyRequest) -> dict:
         status_cb=jobs.set_status,
     )
     return {"ok": True, **result}
+
+
+# ----------------------------------------------------------------------
+# Phase 1: AI 自動カテゴリー発見・分類（ONNX CLIP）
+# ----------------------------------------------------------------------
+@app.get("/api/ai/capabilities")
+def ai_capabilities() -> dict:
+    caps = ai_category_service.runtime_capabilities()
+    stats = db.get_embedding_stats(ai_category_service.MODEL_ID)
+    batches = db.get_recent_move_batches(limit=10)
+    return {
+        **caps,
+        "embedding_stats": stats,
+        "recent_batches": batches,
+    }
+
+
+@app.post("/api/ai/embed/start")
+def ai_embed_start() -> dict:
+    caps = ai_category_service.runtime_capabilities()
+    if not caps["available"]:
+        raise HTTPException(
+            status_code=503,
+            detail=f"ONNX CLIP ランタイムが利用できません: {caps.get('error', '未導入')}",
+        )
+    stats = db.get_embedding_stats(ai_category_service.MODEL_ID)
+    if stats["total"] == 0:
+        return {
+            "started": False,
+            "message": "登録されたファイルがありません。先にフォルダをスキャンしてください。",
+            "job": jobs.snapshot(),
+        }
+    if stats["pending"] == 0:
+        return {
+            "started": False,
+            "message": f"全 {stats['embedded']:,} 件の AI 特徴解析が完了済みです。",
+            "job": jobs.snapshot(),
+        }
+    try:
+        jobs.start("ai_embed", _run_ai_embed)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"started": True, "pending": stats["pending"], "job": jobs.snapshot()}
+
+
+@app.post("/api/ai/embed/reset")
+def ai_embed_reset() -> dict:
+    if jobs.snapshot()["running"]:
+        raise HTTPException(status_code=409, detail="ジョブ実行中はリセットできません")
+    cleared = db.clear_embeddings()
+    return {"ok": True, "cleared": cleared}
+
+
+@app.get("/api/ai/categories/discover")
+def ai_categories_discover(
+    min_score: float = Query(0.22, ge=0.10, le=0.50),
+    min_category_count: int = Query(5, ge=1, le=500),
+    include_unknown_clusters: bool = True,
+    only_unsorted: bool = False,
+    max_preview_items: int = Query(12, ge=1, le=50),
+) -> dict:
+    caps = ai_category_service.runtime_capabilities()
+    if not caps["available"]:
+        raise HTTPException(
+            status_code=503,
+            detail=f"ONNX CLIP ランタイムが利用できません: {caps.get('error', '未導入')}",
+        )
+    return ai_category_service.discover_categories(
+        db,
+        min_score=min_score,
+        min_category_count=min_category_count,
+        include_unknown_clusters=include_unknown_clusters,
+        only_unsorted=only_unsorted,
+        max_preview_items=max_preview_items,
+    )
+
+
+@app.get("/api/ai/concepts")
+def ai_concepts_list() -> dict:
+    builtin = [{"name": s.name, "source": "builtin"} for s in ai_category_service.DEFAULT_CONCEPT_CATALOG]
+    custom = db.get_custom_categories_with_prompts()
+    return {"builtin": builtin, "custom": custom}
+
+
+@app.post("/api/ai/concepts")
+def ai_concepts_add(payload: CustomConceptRequest) -> dict:
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="カテゴリー名を入力してください")
+    ok = db.upsert_custom_category(name, payload.prompt)
+    if not ok:
+        raise HTTPException(status_code=500, detail="カテゴリーの保存に失敗しました")
+    return {"ok": True, "name": name, "prompt": payload.prompt}
+
+
+@app.delete("/api/ai/concepts/{name}")
+def ai_concepts_delete(name: str) -> dict:
+    removed = db.remove_custom_category(name)
+    return {"ok": True, "removed": removed}
+
+
+@app.post("/api/ai/categories/apply")
+def ai_categories_apply(payload: AiCategoryApplyRequest) -> dict:
+    root = os.path.normpath(payload.destination_root)
+    parent = os.path.dirname(root) or root
+    if not os.path.isdir(root) and not os.path.isdir(parent):
+        raise HTTPException(status_code=400, detail="出力先フォルダ（または親フォルダ）が存在しません")
+    try:
+        os.makedirs(root, exist_ok=True)
+    except OSError as exc:
+        raise HTTPException(status_code=400, detail=f"出力先フォルダを作成できません: {exc}") from exc
+    if jobs.snapshot()["running"]:
+        raise HTTPException(status_code=409, detail="ジョブ実行中は移動を実行できません")
+    result = ai_category_service.apply_category_plan(
+        db,
+        destination_root=root,
+        categories=[c.model_dump() for c in payload.categories],
+    )
+    return {"ok": True, **result}
+
+
+@app.get("/api/ai/moves/history")
+def ai_moves_history() -> dict:
+    return {"batches": db.get_recent_move_batches(limit=10)}
+
+
+@app.post("/api/ai/moves/{batch_id}/undo")
+def ai_moves_undo(batch_id: str) -> dict:
+    if jobs.snapshot()["running"]:
+        raise HTTPException(status_code=409, detail="ジョブ実行中は元に戻せません")
+    result = ai_category_service.undo_move_batch(db, batch_id)
+    return {"ok": True, **result}
+
+
+# ----------------------------------------------------------------------
+# Phase 2: 人物の顔認識・クラスタリング＆人物別フォルダ（NTFS ハードリンク）
+# ----------------------------------------------------------------------
+@app.get("/api/people/capabilities")
+def people_capabilities() -> dict:
+    caps = face_service.runtime_capabilities()
+    scan_stats = db.get_face_scan_stats(face_service.FACE_MODEL_ID)
+    batches = db.get_recent_move_batches(limit=10)
+    return {
+        **caps,
+        "scan_stats": scan_stats,
+        "destination_default": face_service.default_people_destination(db),
+        "recent_batches": batches,
+    }
+
+
+@app.post("/api/people/scan/start")
+def people_scan_start(
+    similarity_threshold: float = Query(0.42, ge=0.25, le=0.75),
+    min_faces: int = Query(2, ge=1, le=50),
+) -> dict:
+    caps = face_service.runtime_capabilities()
+    if not caps["available"]:
+        raise HTTPException(status_code=503, detail=caps.get("error") or "顔認識ランタイムが利用できません")
+    stats = db.get_face_scan_stats(face_service.FACE_MODEL_ID)
+    if stats["total"] == 0:
+        return {
+            "started": False,
+            "message": "登録されたファイルがありません。先にフォルダをスキャンしてください。",
+            "job": jobs.snapshot(),
+        }
+    try:
+        jobs.start("face_scan", _run_face_scan, similarity_threshold, min_faces)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"started": True, "pending": stats["pending"], "job": jobs.snapshot()}
+
+
+@app.post("/api/people/cluster")
+def people_cluster(payload: FaceClusterRequest) -> dict:
+    if jobs.snapshot()["running"]:
+        raise HTTPException(status_code=409, detail="ジョブ実行中は再クラスタリングできません")
+    result = face_service.cluster_faces(
+        db,
+        similarity_threshold=payload.similarity_threshold,
+        min_faces=payload.min_faces,
+    )
+    return {"ok": True, **result}
+
+
+@app.get("/api/people")
+def people_list(include_ignored: bool = False) -> dict:
+    people = db.list_people_summary(include_ignored=include_ignored)
+    scan_stats = db.get_face_scan_stats(face_service.FACE_MODEL_ID)
+    return {
+        "people": people,
+        "scan_stats": scan_stats,
+        "destination_default": face_service.default_people_destination(db),
+        "ai_people_prefix": face_service.AI_PEOPLE_PREFIX,
+    }
+
+
+@app.get("/api/faces/{face_id}/avatar")
+def face_avatar(face_id: int, size: int = Query(192, ge=64, le=512)) -> Response:
+    data = face_service.crop_face_avatar_bytes(db, face_id, size=size)
+    if not data:
+        raise HTTPException(status_code=404, detail="face avatar not found")
+    return Response(content=data, media_type="image/jpeg", headers=_THUMB_CACHE_HEADERS)
+
+
+@app.post("/api/people/{person_id}/rename")
+def person_rename(person_id: int, payload: PersonRenameRequest) -> dict:
+    ok = db.rename_person(person_id, payload.name)
+    if not ok:
+        raise HTTPException(status_code=404, detail="person not found")
+    return {"ok": True, "id": person_id, "name": payload.name.strip()}
+
+
+@app.post("/api/people/{person_id}/ignore")
+def person_ignore(person_id: int, payload: PersonIgnoreRequest) -> dict:
+    ok = db.set_person_ignored(person_id, payload.ignored)
+    if not ok:
+        raise HTTPException(status_code=404, detail="person not found")
+    return {"ok": True, "id": person_id, "ignored": payload.ignored}
+
+
+@app.post("/api/people/merge")
+def people_merge(payload: PeopleMergeRequest) -> dict:
+    moved_faces = db.merge_people(payload.target_person_id, payload.source_person_ids)
+    return {"ok": True, "target_person_id": payload.target_person_id, "merged_faces": moved_faces}
+
+
+@app.post("/api/people/export")
+def people_export(payload: PeopleExportRequest) -> dict:
+    root = os.path.normpath(payload.destination_root)
+    parent = os.path.dirname(root) or root
+    if not os.path.isdir(root) and not os.path.isdir(parent):
+        raise HTTPException(status_code=400, detail="出力先フォルダ（または親フォルダ）が存在しません")
+    try:
+        os.makedirs(root, exist_ok=True)
+    except OSError as exc:
+        raise HTTPException(status_code=400, detail=f"出力先フォルダを作成できません: {exc}") from exc
+    if jobs.snapshot()["running"]:
+        raise HTTPException(status_code=409, detail="ジョブ実行中は出力できません")
+    result = face_service.export_people_folders(
+        db,
+        destination_root=root,
+        people_items=[p.model_dump() for p in payload.people],
+        mode=payload.mode,
+    )
+    return {"ok": True, **result}
+
+
+@app.post("/api/people/export/{batch_id}/undo")
+def people_export_undo(batch_id: str) -> dict:
+    if jobs.snapshot()["running"]:
+        raise HTTPException(status_code=409, detail="ジョブ実行中は元に戻せません")
+    result = face_service.undo_people_export_batch(db, batch_id)
+    return {"ok": True, **result}
+
+
+@app.post("/api/people/reset")
+def people_reset() -> dict:
+    if jobs.snapshot()["running"]:
+        raise HTTPException(status_code=409, detail="ジョブ実行中はリセットできません")
+    res = db.clear_face_data()
+    return {"ok": True, **res}
 
 
 def main() -> None:

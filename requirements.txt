@@ -14,7 +14,9 @@ pillow-heif>=1.0
 fastapi>=0.115
 uvicorn[standard]>=0.30
 
-# --- AI（スマート整理 / CLIP）— 任意 ---
-#   pip install "torch>=2.2" "transformers>=4.37"
-# またはリポジトリ直下で: pip install -e ".[ai]"
-# （pyproject.toml の optional-dependencies.ai と同内容）
+# --- AI（自動カテゴリー発見・分類 / 軽量 ONNX CLIP）---
+# Windows GPU 環境では onnxruntime-directml を推奨（非 Windows は onnxruntime）
+onnxruntime-directml>=1.20; sys_platform == "win32"
+onnxruntime>=1.20; sys_platform != "win32"
+huggingface-hub>=0.25
+tokenizers>=0.20

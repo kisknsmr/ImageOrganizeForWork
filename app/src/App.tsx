@@ -4,6 +4,9 @@ import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-d
 import { BackendGate } from './components/BackendGate'
 import { Sidebar } from './components/Sidebar'
 import { ToastProvider } from './components/Toast'
+import { Topbar } from './components/Topbar'
+import { TriageHistoryProvider } from './components/TriageHistoryContext'
+import { ViewTabs } from './components/ViewTabs'
 import { AiOrganizePage } from './pages/AiOrganizePage'
 import { BlurryPage } from './pages/BlurryPage'
 import { CleanupPage } from './pages/CleanupPage'
@@ -11,6 +14,7 @@ import { DuplicatesPage } from './pages/DuplicatesPage'
 import { GalleryPage } from './pages/GalleryPage'
 import { HomePage } from './pages/HomePage'
 import { ManualSortPage } from './pages/ManualSortPage'
+import { PeoplePage } from './pages/PeoplePage'
 import { PreprocessPage } from './pages/PreprocessPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SimilarPage } from './pages/SimilarPage'
@@ -23,7 +27,8 @@ function AnimatedRoutes() {
   return (
     <div className="page-transition" key={location.pathname}>
       <Routes location={location}>
-        <Route path="/" element={<HomePage />} />
+        <Route path="/" element={<Navigate to="/triage" replace />} />
+        <Route path="/import" element={<HomePage />} />
         <Route path="/preprocess" element={<PreprocessPage />} />
         <Route path="/gallery" element={<GalleryPage />} />
         <Route path="/triage" element={<TriagePage />} />
@@ -33,10 +38,11 @@ function AnimatedRoutes() {
         <Route path="/similar" element={<SimilarPage />} />
         <Route path="/manual" element={<ManualSortPage />} />
         <Route path="/ai-organize" element={<AiOrganizePage />} />
+        <Route path="/people" element={<PeoplePage />} />
         <Route path="/cleanup" element={<CleanupPage />} />
         <Route path="/trash" element={<TrashPage />} />
         <Route path="/settings" element={<SettingsPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<Navigate to="/triage" replace />} />
       </Routes>
     </div>
   )
@@ -56,6 +62,7 @@ function ContentRegion() {
 
   return (
     <main className="content" id="main-content" ref={ref}>
+      <ViewTabs />
       <AnimatedRoutes />
     </main>
   )
@@ -64,12 +71,19 @@ function ContentRegion() {
 function App() {
   return (
     <HashRouter>
+      <div className="darkroom-grain" aria-hidden="true" />
+      <div className="darkroom-vignette" aria-hidden="true" />
       <ToastProvider>
         <BackendGate>
-          <div className="app-shell">
-            <Sidebar />
-            <ContentRegion />
-          </div>
+          <TriageHistoryProvider>
+            <div className="app-frame">
+              <Topbar />
+              <div className="app-shell">
+                <Sidebar />
+                <ContentRegion />
+              </div>
+            </div>
+          </TriageHistoryProvider>
         </BackendGate>
       </ToastProvider>
     </HashRouter>

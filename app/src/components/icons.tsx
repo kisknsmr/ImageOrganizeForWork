@@ -175,28 +175,15 @@ export function ResetIcon(props: IconProps) {
 
 export function BrandIcon({ size = 28 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 28 28" aria-hidden="true">
-      <rect x="0" y="0" width="28" height="28" rx="7" ry="7" fill="#3d5fc2" />
-      <rect
-        x="5"
-        y="5"
-        width="18"
-        height="18"
-        fill="none"
-        stroke="white"
-        strokeWidth="1.7"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M 6 22 L 10.6 9 L 15.1 14 L 19 9.5 L 22 22"
-        fill="none"
-        stroke="white"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <circle cx="19" cy="9.5" r="1.6" fill="white" />
-    </svg>
+    <img
+      src="/icon.png"
+      alt=""
+      width={size}
+      height={size}
+      aria-hidden="true"
+      className="brand-icon-img"
+      style={{ width: size, height: size }}
+    />
   )
 }
 

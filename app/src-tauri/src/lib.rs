@@ -12,11 +12,20 @@ use tauri::Manager;
 /// 起動した FastAPI(uvicorn) 子プロセスを保持し、アプリ終了時に落とすための状態。
 struct BackendProcess(Mutex<Option<Child>>);
 
-const BACKEND_ADDR: &str = "127.0.0.1:8765";
+const DEFAULT_BACKEND_PORT: &str = "18765";
 
-/// すでに :8765 でサーバが動いているか（手動起動 or 前回の残り）を確認する。
-fn backend_already_running() -> bool {
-    match BACKEND_ADDR.parse() {
+fn backend_port() -> String {
+    std::env::var("PHOTOSORTX_API_PORT")
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| DEFAULT_BACKEND_PORT.to_string())
+}
+
+/// すでにバックエンドポートでサーバが動いているか（手動起動 or 前回の残り）を確認する。
+fn backend_already_running(port: &str) -> bool {
+    let addr = format!("127.0.0.1:{port}");
+    match addr.parse() {
         Ok(addr) => TcpStream::connect_timeout(&addr, Duration::from_millis(300)).is_ok(),
         Err(_) => false,
     }
@@ -64,8 +73,9 @@ fn repo_root() -> PathBuf {
 /// リポジトリの .venv を使って uvicorn を子プロセスとして起動する。
 /// 既に起動済み、または venv が見つからない場合は None を返す（手動起動にフォールバック）。
 fn spawn_backend() -> Option<Child> {
-    if backend_already_running() {
-        eprintln!("[backend] {BACKEND_ADDR} は既に応答しています。二重起動を回避します。");
+    let port = backend_port();
+    if backend_already_running(&port) {
+        eprintln!("[backend] 127.0.0.1:{port} は既に応答しています。二重起動を回避します。");
         return None;
     }
 
@@ -78,7 +88,7 @@ fn spawn_backend() -> Option<Child> {
     if !python.exists() {
         eprintln!(
             "[backend] venv python が見つかりません: {}\n\
-             手動で `uvicorn src.api_server:app --port 8765` を起動してください。",
+             手動で `uvicorn src.api_server:app --port {port}` を起動してください。",
             python.display()
         );
         return None;
@@ -92,7 +102,7 @@ fn spawn_backend() -> Option<Child> {
         "--host",
         "127.0.0.1",
         "--port",
-        "8765",
+        &port,
     ]);
     // Windows のリリースビルドでコンソール窓が開かないようにする（CREATE_NO_WINDOW）。
     #[cfg(windows)]
@@ -110,6 +120,22 @@ fn spawn_backend() -> Option<Child> {
     }
 }
 
+fn kill_backend(mut child: Child) {
+    #[cfg(windows)]
+    {
+        // .venv\Scripts\python.exe はランチャー経由で子 python.exe を生成するため、
+        // ツリーごと確実に停止してポート残留を防ぐ。
+        let pid = child.id().to_string();
+        let _ = Command::new("taskkill")
+            .args(["/PID", &pid, "/T", "/F"])
+            .creation_flags(0x0800_0000)
+            .status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    eprintln!("[backend] uvicorn を停止しました。");
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let child = spawn_backend();
@@ -124,10 +150,8 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 if let Some(state) = app_handle.try_state::<BackendProcess>() {
                     if let Ok(mut guard) = state.0.lock() {
-                        if let Some(mut child) = guard.take() {
-                            let _ = child.kill();
-                            let _ = child.wait();
-                            eprintln!("[backend] uvicorn を停止しました。");
+                        if let Some(child) = guard.take() {
+                            kill_backend(child);
                         }
                     }
                 }

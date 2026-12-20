@@ -5,6 +5,36 @@
 """
 import os
 
+AI_FOLDER_PREFIX = "_AI_"
+AI_PEOPLE_PREFIX = "_AI_人物_"
+
+
+def is_ai_sorted_dirname(dirname: str, prefix: str = AI_FOLDER_PREFIX) -> bool:
+    """ディレクトリ名が AI 分類済みフォルダ（先頭 _AI_）なら True。"""
+    return bool(dirname) and dirname.startswith(prefix)
+
+
+def is_in_ai_folder(path: str, prefix: str = AI_FOLDER_PREFIX) -> bool:
+    """パスのいずれかのディレクトリ階層が AI 分類済みフォルダなら True。"""
+    if not path:
+        return False
+    norm = os.path.normpath(path)
+    parts = norm.split(os.sep)
+    # 末尾がファイル名でもフォルダ名でも、親ディレクトリ階層を確認する
+    # （ファイル名自体が _AI_ で始まるケースを誤除外しないよう、親側をチェック）
+    parent_parts = parts[:-1] if len(parts) > 1 else []
+    return any(p.startswith(prefix) for p in parent_parts)
+
+
+def ensure_ai_folder_name(name: str, prefix: str = AI_FOLDER_PREFIX) -> str:
+    """AI 分類フォルダ名に識別プレフィックスを付与する（二重付与しない）。"""
+    cleaned = name.strip()
+    if not cleaned:
+        cleaned = "無題"
+    if cleaned.startswith(prefix):
+        return cleaned
+    return f"{prefix}{cleaned}"
+
 
 def path_under_root(path: str, root: str) -> bool:
     """

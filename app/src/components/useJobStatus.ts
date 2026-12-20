@@ -9,6 +9,8 @@ const KIND_LABELS: Record<string, string> = {
   preprocess: '振り分け',
   empty_dirs: '空フォルダ削除',
   full_hash: '完全ハッシュ計算',
+  ai_embed: 'AI 特徴解析',
+  face_scan: '顔スキャン',
 }
 
 /**
@@ -50,7 +52,11 @@ export function useJobStatus() {
         ? '仕分け中'
         : status.data?.kind === 'empty_dirs'
           ? '空フォルダ削除中'
-          : 'スキャン中'
+          : status.data?.kind === 'ai_embed'
+            ? 'AI 特徴解析中'
+            : status.data?.kind === 'face_scan'
+              ? '顔スキャン中'
+              : 'スキャン中'
 
   return { status, jobRunning, jobKindLabel, refetchStatus: status.refetch }
 }

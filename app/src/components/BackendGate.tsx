@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { api } from '../api/client'
+import { API_PORT, api } from '../api/client'
 import { BrandIcon } from './icons'
 
 /** これを過ぎても応答がなければ、起動待ちではなく異常として案内を出す（秒） */
@@ -56,11 +56,13 @@ export function BackendGate({ children }: { children: ReactNode }) {
                   <code className="mono">.venv\Scripts\pip install -r requirements.txt</code>）
                 </li>
                 <li>
-                  ポート 8765 が他のプロセスに使われていないこと
+                  ポート {API_PORT} が他のプロセスに使われていないこと
                 </li>
                 <li>
                   手動起動で切り分ける:{' '}
-                  <code className="mono">.venv\Scripts\python -m uvicorn src.api_server:app --port 8765</code>
+                  <code className="mono">
+                    .venv\Scripts\python -m uvicorn src.api_server:app --port {API_PORT}
+                  </code>
                 </li>
               </ol>
             </div>

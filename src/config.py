@@ -112,6 +112,8 @@ class AppConfig:
     CLIP_MODEL_NAME: str = "openai/clip-vit-base-patch32"
     AI_SUGGESTION_THRESHOLD: float = 0.3
     AI_CONFIDENCE_THRESHOLD: float = 0.3
+    # AI が自動分類で作成したフォルダに付ける識別プレフィックス（次回走査・解析で自動除外する）
+    AI_FOLDER_PREFIX: str = "_AI_"
 
     # AIカテゴリ設定
     AI_EVENT_LABELS: list = field(default_factory=lambda: [

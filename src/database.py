@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Dict, Optional, List, Tuple, Set, Any
 
 from src.config import config
-from src.utils import path_under_root
+from src.utils import is_in_ai_folder, path_under_root
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +73,60 @@ class DatabaseManager:
                 # トリアージ結果（keep/discard/skip）。未トリアージは NULL
                 self._migrate_add_column(c, 'files', 'triage_status', 'TEXT')
                 c.execute('CREATE INDEX IF NOT EXISTS idx_triage_status ON files (triage_status)')
+                # カスタムカテゴリの CLIP 用プロンプト（任意）
+                self._migrate_add_column(c, 'custom_categories', 'prompt', 'TEXT')
+                # AI 画像特徴ベクトル（CLIP 等の L2 正規化済み float32 埋め込み）
+                c.execute('''CREATE TABLE IF NOT EXISTS file_embeddings (
+                    file_id INTEGER PRIMARY KEY,
+                    model_name TEXT NOT NULL,
+                    dim INTEGER NOT NULL,
+                    vector BLOB NOT NULL,
+                    updated_at REAL NOT NULL,
+                    FOREIGN KEY(file_id) REFERENCES files(id) ON DELETE CASCADE)''')
+                c.execute('CREATE INDEX IF NOT EXISTS idx_file_embeddings_model ON file_embeddings (model_name)')
+                # カテゴリー仕分け移動の履歴（バッチ単位で Undo できるように記録）
+                c.execute('''CREATE TABLE IF NOT EXISTS move_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    batch_id TEXT NOT NULL,
+                    file_id INTEGER NOT NULL,
+                    src_path TEXT NOT NULL,
+                    dest_path TEXT NOT NULL,
+                    category_name TEXT,
+                    created_at REAL NOT NULL)''')
+                c.execute('CREATE INDEX IF NOT EXISTS idx_move_history_batch ON move_history (batch_id)')
+                # Phase 2: 顔検出スキャン済み記録（顔0件の画像も記録して再走査を防ぐ）
+                c.execute('''CREATE TABLE IF NOT EXISTS face_scans (
+                    file_id INTEGER PRIMARY KEY,
+                    model_name TEXT NOT NULL,
+                    face_count INTEGER NOT NULL DEFAULT 0,
+                    scanned_at REAL NOT NULL,
+                    FOREIGN KEY(file_id) REFERENCES files(id) ON DELETE CASCADE)''')
+                c.execute('CREATE INDEX IF NOT EXISTS idx_face_scans_model ON face_scans (model_name)')
+                # Phase 2: 人物マスタ（クラスタリング自動生成 + ユーザー命名・統合・除外）
+                c.execute('''CREATE TABLE IF NOT EXISTS people (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    is_named INTEGER NOT NULL DEFAULT 0,
+                    ignored INTEGER NOT NULL DEFAULT 0,
+                    representative_face_id INTEGER,
+                    created_at REAL NOT NULL)''')
+                # Phase 2: 検出された顔（正規化 bbox 0..1 + 128次元 SFace L2正規化ベクトル）
+                c.execute('''CREATE TABLE IF NOT EXISTS faces (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    file_id INTEGER NOT NULL,
+                    model_name TEXT NOT NULL,
+                    bbox_x REAL NOT NULL,
+                    bbox_y REAL NOT NULL,
+                    bbox_w REAL NOT NULL,
+                    bbox_h REAL NOT NULL,
+                    det_score REAL NOT NULL,
+                    embedding BLOB NOT NULL,
+                    person_id INTEGER,
+                    FOREIGN KEY(file_id) REFERENCES files(id) ON DELETE CASCADE,
+                    FOREIGN KEY(person_id) REFERENCES people(id) ON DELETE SET NULL)''')
+                c.execute('CREATE INDEX IF NOT EXISTS idx_faces_file ON faces (file_id)')
+                c.execute('CREATE INDEX IF NOT EXISTS idx_faces_person ON faces (person_id)')
+                c.execute('CREATE INDEX IF NOT EXISTS idx_faces_model ON faces (model_name)')
                 self.conn.commit()
             except sqlite3.Error as e:
                 logger.error(f"Failed to initialize database: {e}")
@@ -1087,6 +1141,725 @@ class DatabaseManager:
             except sqlite3.Error as e:
                 logger.error(f"get_non_trash_files_raw error: {e}")
                 return []
+
+    # ------------------------------------------------------------------
+    # AI Embeddings（自動カテゴリー発見・分類用）
+    # ------------------------------------------------------------------
+    def save_embeddings_batch(self, rows: List[Tuple[int, str, int, bytes]]) -> int:
+        """(file_id, model_name, dim, vector_bytes) のバッチを保存する。"""
+        if not rows:
+            return 0
+        now_ts = time.time()
+        payload = [(fid, model, dim, vec, now_ts) for fid, model, dim, vec in rows]
+        with self.lock:
+            try:
+                self.conn.executemany(
+                    """INSERT OR REPLACE INTO file_embeddings
+                       (file_id, model_name, dim, vector, updated_at)
+                       VALUES (?, ?, ?, ?, ?)""",
+                    payload,
+                )
+                self.conn.commit()
+                return len(payload)
+            except sqlite3.Error as e:
+                logger.error(f"save_embeddings_batch error: {e}")
+                return 0
+
+    def get_files_needing_embedding(
+        self,
+        model_name: str,
+        limit: int = 256,
+        after_id: int = 0,
+    ) -> List[Tuple[int, str, str]]:
+        """指定モデルの埋め込みが未計算のファイル (id, path, extension) を返す。"""
+        root_path = self.get_setting("root_path")
+        with self.lock:
+            try:
+                rows = self.conn.execute(
+                    """SELECT f.id, f.path, f.extension
+                       FROM files f
+                       LEFT JOIN file_embeddings e
+                         ON f.id = e.file_id AND e.model_name = ?
+                       WHERE f.status != 'trash'
+                         AND f.id > ?
+                         AND e.file_id IS NULL
+                       ORDER BY f.id ASC""",
+                    (model_name, after_id),
+                ).fetchall()
+                result: List[Tuple[int, str, str]] = []
+                for fid, path, ext in rows:
+                    if root_path and not path_under_root(path, root_path):
+                        continue
+                    if is_in_ai_folder(path, config.AI_FOLDER_PREFIX):
+                        continue
+                    result.append((fid, path, ext or ""))
+                    if len(result) >= limit:
+                        break
+                return result
+            except sqlite3.Error as e:
+                logger.error(f"get_files_needing_embedding error: {e}")
+                return []
+
+    def get_embedding_stats(self, model_name: str) -> dict:
+        """現在のライブラリに対する AI 埋め込み進捗を返す。"""
+        root_path = self.get_setting("root_path")
+        with self.lock:
+            try:
+                rows = self.conn.execute(
+                    """SELECT f.path, e.file_id
+                       FROM files f
+                       LEFT JOIN file_embeddings e
+                         ON f.id = e.file_id AND e.model_name = ?
+                       WHERE f.status != 'trash'""",
+                    (model_name,),
+                ).fetchall()
+                total = 0
+                embedded = 0
+                excluded_ai = 0
+                for path, eid in rows:
+                    if root_path and not path_under_root(path, root_path):
+                        continue
+                    if is_in_ai_folder(path, config.AI_FOLDER_PREFIX):
+                        excluded_ai += 1
+                        continue
+                    total += 1
+                    if eid is not None:
+                        embedded += 1
+                return {
+                    "model_name": model_name,
+                    "total": total,
+                    "embedded": embedded,
+                    "pending": max(0, total - embedded),
+                    "excluded_ai": excluded_ai,
+                }
+            except sqlite3.Error as e:
+                logger.error(f"get_embedding_stats error: {e}")
+                return {"model_name": model_name, "total": 0, "embedded": 0, "pending": 0}
+
+    def load_embeddings_raw(
+        self,
+        model_name: str,
+        only_unsorted: bool = False,
+    ) -> List[Tuple[int, str, str, str, float, int, str, bytes]]:
+        """埋め込み済みファイル (id, path, filename, extension, mtime, size, status, vector) を返す。"""
+        root_path = self.get_setting("root_path")
+        with self.lock:
+            try:
+                rows = self.conn.execute(
+                    """SELECT f.id, f.path, f.filename, f.extension, f.mtime, f.size, f.status, e.vector
+                       FROM files f
+                       INNER JOIN file_embeddings e
+                         ON f.id = e.file_id AND e.model_name = ?
+                       WHERE f.status != 'trash'
+                       ORDER BY f.id ASC""",
+                    (model_name,),
+                ).fetchall()
+                result = []
+                for row in rows:
+                    path = row[1]
+                    if root_path and not path_under_root(path, root_path):
+                        continue
+                    if is_in_ai_folder(path, config.AI_FOLDER_PREFIX):
+                        continue
+                    if only_unsorted and row[6] == "sorted":
+                        continue
+                    result.append(row)
+                return result
+            except sqlite3.Error as e:
+                logger.error(f"load_embeddings_raw error: {e}")
+                return []
+
+    def clear_embeddings(self, model_name: Optional[str] = None) -> int:
+        """保存済みの埋め込みをクリアする。"""
+        with self.lock:
+            try:
+                if model_name:
+                    cur = self.conn.execute("DELETE FROM file_embeddings WHERE model_name = ?", (model_name,))
+                else:
+                    cur = self.conn.execute("DELETE FROM file_embeddings")
+                self.conn.commit()
+                return cur.rowcount
+            except sqlite3.Error as e:
+                logger.error(f"clear_embeddings error: {e}")
+                return 0
+
+    def upsert_custom_category(self, category_name: str, prompt: Optional[str] = None) -> bool:
+        """カスタムカテゴリを追加・更新する（任意で英語/日本語プロンプトを保存）。"""
+        name = category_name.strip()
+        if not name:
+            return False
+        prompt_val = prompt.strip() if isinstance(prompt, str) and prompt.strip() else None
+        with self.lock:
+            try:
+                self.conn.execute(
+                    """INSERT INTO custom_categories (category_name, prompt, usage_count, last_used)
+                       VALUES (?, ?, 1, CURRENT_TIMESTAMP)
+                       ON CONFLICT(category_name) DO UPDATE SET
+                         prompt = COALESCE(excluded.prompt, custom_categories.prompt),
+                         last_used = CURRENT_TIMESTAMP""",
+                    (name, prompt_val),
+                )
+                self.conn.commit()
+                return True
+            except sqlite3.Error as e:
+                logger.error(f"upsert_custom_category error: {e}")
+                return False
+
+    def get_custom_categories_with_prompts(self) -> List[dict]:
+        """カスタムカテゴリ名とプロンプト一覧を返す。"""
+        with self.lock:
+            try:
+                rows = self.conn.execute(
+                    """SELECT category_name, prompt, usage_count
+                       FROM custom_categories
+                       ORDER BY usage_count DESC, category_name ASC"""
+                ).fetchall()
+                return [
+                    {"name": r[0], "prompt": r[1], "usage_count": r[2]}
+                    for r in rows
+                ]
+            except sqlite3.Error as e:
+                logger.error(f"get_custom_categories_with_prompts error: {e}")
+                return []
+
+    # ------------------------------------------------------------------
+    # Move History（カテゴリー移動の Undo 履歴）
+    # ------------------------------------------------------------------
+    def record_move_history(
+        self,
+        batch_id: str,
+        moves: List[Tuple[int, str, str, str]],
+    ) -> int:
+        """(file_id, src_path, dest_path, category_name) を移動履歴へ記録する。"""
+        if not moves:
+            return 0
+        now_ts = time.time()
+        payload = [(batch_id, fid, src, dst, cat, now_ts) for fid, src, dst, cat in moves]
+        with self.lock:
+            try:
+                self.conn.executemany(
+                    """INSERT INTO move_history
+                       (batch_id, file_id, src_path, dest_path, category_name, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?)""",
+                    payload,
+                )
+                self.conn.commit()
+                return len(payload)
+            except sqlite3.Error as e:
+                logger.error(f"record_move_history error: {e}")
+                return 0
+
+    def get_recent_move_batches(self, limit: int = 10) -> List[dict]:
+        """直近のカテゴリー移動バッチ一覧を返す。"""
+        with self.lock:
+            try:
+                rows = self.conn.execute(
+                    """SELECT batch_id, COUNT(*) AS cnt, MAX(created_at) AS ts,
+                              GROUP_CONCAT(DISTINCT category_name) AS cats
+                       FROM move_history
+                       GROUP BY batch_id
+                       ORDER BY ts DESC
+                       LIMIT ?""",
+                    (limit,),
+                ).fetchall()
+                return [
+                    {
+                        "batch_id": r[0],
+                        "count": r[1],
+                        "created_at": r[2],
+                        "categories": [c for c in (r[3] or "").split(",") if c],
+                    }
+                    for r in rows
+                ]
+            except sqlite3.Error as e:
+                logger.error(f"get_recent_move_batches error: {e}")
+                return []
+
+    def get_move_batch_items(self, batch_id: str) -> List[Tuple[int, str, str, str]]:
+        """指定バッチの移動明細 (file_id, src_path, dest_path, category_name) を返す。"""
+        with self.lock:
+            try:
+                return self.conn.execute(
+                    """SELECT file_id, src_path, dest_path, category_name
+                       FROM move_history
+                       WHERE batch_id = ?
+                       ORDER BY id DESC""",
+                    (batch_id,),
+                ).fetchall()
+            except sqlite3.Error as e:
+                logger.error(f"get_move_batch_items error: {e}")
+                return []
+
+    def delete_move_batch(self, batch_id: str) -> int:
+        with self.lock:
+            try:
+                cur = self.conn.execute("DELETE FROM move_history WHERE batch_id = ?", (batch_id,))
+                self.conn.commit()
+                return cur.rowcount
+            except sqlite3.Error as e:
+                logger.error(f"delete_move_batch error: {e}")
+                return 0
+
+    def move_file_returning_dest(self, fid: int, src: str, folder: str) -> Optional[str]:
+        """ファイルを folder へ移動し、実際の移動先パスを返す（失敗時は None）。"""
+        if not config.validate_path(src) or not config.validate_path(folder):
+            return None
+        try:
+            name = os.path.basename(src)
+            dest = os.path.join(folder, name)
+            if os.path.abspath(os.path.dirname(src)) == os.path.abspath(folder):
+                return src
+            if os.path.exists(dest):
+                base, ext = os.path.splitext(name)
+                dest = os.path.join(folder, f"{base}_{int(time.time())}{ext}")
+            shutil.move(src, dest)
+            with self.lock:
+                self.conn.execute(
+                    "UPDATE files SET path = ?, status = 'sorted', trashed_at = NULL WHERE id = ?",
+                    (dest, fid),
+                )
+                self.conn.commit()
+            return dest
+        except Exception as e:
+            logger.error(f"move_file_returning_dest error ({src} -> {folder}): {e}")
+            return None
+
+    def restore_moved_file(self, fid: int, current_path: str, original_path: str) -> bool:
+        """Undo 用：移動済みファイルを元のパスへ戻し DB を更新する。"""
+        if not config.validate_path(current_path) or not config.validate_path(original_path):
+            return False
+        if not os.path.exists(current_path):
+            return False
+        try:
+            os.makedirs(os.path.dirname(original_path), exist_ok=True)
+            target = original_path
+            if os.path.exists(target) and os.path.abspath(target) != os.path.abspath(current_path):
+                base, ext = os.path.splitext(os.path.basename(original_path))
+                target = os.path.join(os.path.dirname(original_path), f"{base}_restored_{int(time.time())}{ext}")
+            shutil.move(current_path, target)
+            with self.lock:
+                cur = self.conn.execute(
+                    "UPDATE files SET path = ?, status = 'analyzed' WHERE id = ?",
+                    (target, fid),
+                )
+                if cur.rowcount == 0:
+                    # 再スキャンで _AI_* 配下のレコードが除外済みだった場合は再登録する
+                    st = os.stat(target)
+                    name = os.path.basename(target)
+                    ext = os.path.splitext(name)[1].lower()
+                    self.conn.execute(
+                        "INSERT OR IGNORE INTO files (path, filename, extension, size, mtime, status) "
+                        "VALUES (?, ?, ?, ?, ?, 'analyzed')",
+                        (target, name, ext, st.st_size, os.path.getmtime(target)),
+                    )
+                self.conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"restore_moved_file error ({current_path} -> {original_path}): {e}")
+            return False
+
+    # ------------------------------------------------------------------
+    # Phase 2: 顔検出・人物クラスタリング DB 操作
+    # ------------------------------------------------------------------
+    def get_face_scan_stats(self, model_name: str) -> dict:
+        """現在のライブラリに対する顔スキャン進捗と検出統計を返す。"""
+        from src.utils import AI_PEOPLE_PREFIX
+
+        root_path = self.get_setting("root_path")
+        with self.lock:
+            try:
+                rows = self.conn.execute(
+                    """SELECT f.id, f.path, s.face_count
+                       FROM files f
+                       LEFT JOIN face_scans s
+                         ON f.id = s.file_id AND s.model_name = ?
+                       WHERE f.status != 'trash'""",
+                    (model_name,),
+                ).fetchall()
+                total = 0
+                scanned = 0
+                files_with_faces = 0
+                total_faces = 0
+                for _fid, path, fc in rows:
+                    if root_path and not path_under_root(path, root_path):
+                        continue
+                    if is_in_ai_folder(path, AI_PEOPLE_PREFIX):
+                        continue
+                    total += 1
+                    if fc is not None:
+                        scanned += 1
+                        if fc > 0:
+                            files_with_faces += 1
+                            total_faces += int(fc)
+                people_count = self.conn.execute(
+                    "SELECT COUNT(*) FROM people WHERE ignored = 0"
+                ).fetchone()[0]
+                return {
+                    "model_name": model_name,
+                    "total": total,
+                    "scanned": scanned,
+                    "pending": max(0, total - scanned),
+                    "files_with_faces": files_with_faces,
+                    "total_faces": total_faces,
+                    "people_count": int(people_count),
+                }
+            except sqlite3.Error as e:
+                logger.error(f"get_face_scan_stats error: {e}")
+                return {
+                    "model_name": model_name,
+                    "total": 0,
+                    "scanned": 0,
+                    "pending": 0,
+                    "files_with_faces": 0,
+                    "total_faces": 0,
+                    "people_count": 0,
+                }
+
+    def get_files_needing_face_scan(
+        self,
+        model_name: str,
+        limit: int = 64,
+        after_id: int = 0,
+    ) -> List[Tuple[int, str, str]]:
+        """顔スキャン未実施のファイル (id, path, extension) を返す（_AI_人物_* は除外）。"""
+        from src.utils import AI_PEOPLE_PREFIX
+
+        root_path = self.get_setting("root_path")
+        with self.lock:
+            try:
+                rows = self.conn.execute(
+                    """SELECT f.id, f.path, f.extension
+                       FROM files f
+                       LEFT JOIN face_scans s
+                         ON f.id = s.file_id AND s.model_name = ?
+                       WHERE f.status != 'trash'
+                         AND f.id > ?
+                         AND s.file_id IS NULL
+                       ORDER BY f.id ASC""",
+                    (model_name, after_id),
+                ).fetchall()
+                result: List[Tuple[int, str, str]] = []
+                for fid, path, ext in rows:
+                    if root_path and not path_under_root(path, root_path):
+                        continue
+                    if is_in_ai_folder(path, AI_PEOPLE_PREFIX):
+                        continue
+                    result.append((fid, path, ext or ""))
+                    if len(result) >= limit:
+                        break
+                return result
+            except sqlite3.Error as e:
+                logger.error(f"get_files_needing_face_scan error: {e}")
+                return []
+
+    def save_face_scan_batch(
+        self,
+        model_name: str,
+        scan_counts: List[Tuple[int, int]],
+        face_rows: List[Tuple[int, float, float, float, float, float, bytes]],
+    ) -> None:
+        """
+        1バッチ分の顔スキャン結果（face_scans + faces）を原子的に保存する。
+        scan_counts: [(file_id, face_count), ...]
+        face_rows:   [(file_id, bx, by, bw, bh, det_score, embedding_bytes), ...]
+        """
+        now_ts = time.time()
+        with self.lock:
+            try:
+                if scan_counts:
+                    file_ids = [fid for fid, _ in scan_counts]
+                    placeholders = ",".join("?" for _ in file_ids)
+                    self.conn.execute(
+                        f"DELETE FROM faces WHERE model_name = ? AND file_id IN ({placeholders})",
+                        [model_name, *file_ids],
+                    )
+                    self.conn.executemany(
+                        """INSERT OR REPLACE INTO face_scans
+                           (file_id, model_name, face_count, scanned_at)
+                           VALUES (?, ?, ?, ?)""",
+                        [(fid, model_name, cnt, now_ts) for fid, cnt in scan_counts],
+                    )
+                if face_rows:
+                    self.conn.executemany(
+                        """INSERT INTO faces
+                           (file_id, model_name, bbox_x, bbox_y, bbox_w, bbox_h, det_score, embedding, person_id)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)""",
+                        [
+                            (fid, model_name, bx, by, bw, bh, score, emb)
+                            for fid, bx, by, bw, bh, score, emb in face_rows
+                        ],
+                    )
+                self.conn.commit()
+            except sqlite3.Error as e:
+                logger.error(f"save_face_scan_batch error: {e}")
+                raise
+
+    def load_all_faces(self, model_name: str) -> List[Tuple[int, int, str, str, float, float, float, float, float, bytes, Optional[int]]]:
+        """現在のライブラリの全検出顔を返す。"""
+        from src.utils import AI_PEOPLE_PREFIX
+
+        root_path = self.get_setting("root_path")
+        with self.lock:
+            try:
+                rows = self.conn.execute(
+                    """SELECT fc.id, fc.file_id, f.path, f.filename,
+                              fc.bbox_x, fc.bbox_y, fc.bbox_w, fc.bbox_h,
+                              fc.det_score, fc.embedding, fc.person_id
+                       FROM faces fc
+                       INNER JOIN files f ON f.id = fc.file_id
+                       WHERE fc.model_name = ?
+                         AND f.status != 'trash'
+                       ORDER BY fc.id ASC""",
+                    (model_name,),
+                ).fetchall()
+                result = []
+                for row in rows:
+                    path = row[2]
+                    if root_path and not path_under_root(path, root_path):
+                        continue
+                    if is_in_ai_folder(path, AI_PEOPLE_PREFIX):
+                        continue
+                    result.append(row)
+                return result
+            except sqlite3.Error as e:
+                logger.error(f"load_all_faces error: {e}")
+                return []
+
+    def get_face_by_id(self, face_id: int) -> Optional[dict]:
+        with self.lock:
+            try:
+                row = self.conn.execute(
+                    """SELECT fc.id, fc.file_id, f.path, f.filename, f.extension,
+                              fc.bbox_x, fc.bbox_y, fc.bbox_w, fc.bbox_h,
+                              fc.det_score, fc.person_id
+                       FROM faces fc
+                       INNER JOIN files f ON f.id = fc.file_id
+                       WHERE fc.id = ?""",
+                    (face_id,),
+                ).fetchone()
+                if not row:
+                    return None
+                return {
+                    "id": row[0],
+                    "file_id": row[1],
+                    "path": row[2],
+                    "filename": row[3],
+                    "extension": row[4],
+                    "bbox_x": row[5],
+                    "bbox_y": row[6],
+                    "bbox_w": row[7],
+                    "bbox_h": row[8],
+                    "det_score": row[9],
+                    "person_id": row[10],
+                }
+            except sqlite3.Error as e:
+                logger.error(f"get_face_by_id error: {e}")
+                return None
+
+    def get_named_people(self) -> List[dict]:
+        """ユーザーが名前を付けた（または非表示指定した）人物一覧を返す。"""
+        with self.lock:
+            try:
+                rows = self.conn.execute(
+                    """SELECT id, name, is_named, ignored, representative_face_id
+                       FROM people
+                       WHERE is_named = 1 OR ignored = 1
+                       ORDER BY id ASC"""
+                ).fetchall()
+                return [
+                    {
+                        "id": r[0],
+                        "name": r[1],
+                        "is_named": bool(r[2]),
+                        "ignored": bool(r[3]),
+                        "representative_face_id": r[4],
+                    }
+                    for r in rows
+                ]
+            except sqlite3.Error as e:
+                logger.error(f"get_named_people error: {e}")
+                return []
+
+    def replace_unnamed_people_and_assign(
+        self,
+        new_clusters: List[Tuple[str, int, List[int]]],
+        existing_assignments: List[Tuple[int, int]],
+    ) -> None:
+        """
+        未命名の自動人物クラスターを作り直し、顔への person_id 割り当てを一括保存する。
+        ユーザーが名前を付けた人物（is_named=1）や非表示人物（ignored=1）は保護する。
+        new_clusters: [(name, rep_face_id, [face_ids...]), ...]
+        existing_assignments: [(person_id, face_id), ...]
+        """
+        now_ts = time.time()
+        with self.lock:
+            try:
+                # 既存の未命名人物に紐づく顔の person_id をクリアして未命名人物を削除
+                self.conn.execute(
+                    """UPDATE faces SET person_id = NULL
+                       WHERE person_id IN (SELECT id FROM people WHERE is_named = 0 AND ignored = 0)"""
+                )
+                self.conn.execute("DELETE FROM people WHERE is_named = 0 AND ignored = 0")
+
+                if existing_assignments:
+                    self.conn.executemany(
+                        "UPDATE faces SET person_id = ? WHERE id = ?",
+                        existing_assignments,
+                    )
+
+                for name, rep_face_id, face_ids in new_clusters:
+                    cur = self.conn.execute(
+                        """INSERT INTO people (name, is_named, ignored, representative_face_id, created_at)
+                           VALUES (?, 0, 0, ?, ?)""",
+                        (name, rep_face_id, now_ts),
+                    )
+                    pid = cur.lastrowid
+                    self.conn.executemany(
+                        "UPDATE faces SET person_id = ? WHERE id = ?",
+                        [(pid, fid) for fid in face_ids],
+                    )
+                self.conn.commit()
+            except sqlite3.Error as e:
+                logger.error(f"replace_unnamed_people_and_assign error: {e}")
+                raise
+
+    def list_people_summary(self, include_ignored: bool = False) -> List[dict]:
+        """人物ごとの件数・代表顔ID・サンプルファイルID一覧を返す。"""
+        from src.utils import AI_PEOPLE_PREFIX
+
+        root_path = self.get_setting("root_path")
+        with self.lock:
+            try:
+                where = "" if include_ignored else "WHERE p.ignored = 0"
+                people_rows = self.conn.execute(
+                    f"""SELECT p.id, p.name, p.is_named, p.ignored, p.representative_face_id
+                        FROM people p
+                        {where}
+                        ORDER BY p.is_named DESC, p.id ASC"""
+                ).fetchall()
+
+                face_rows = self.conn.execute(
+                    """SELECT fc.person_id, fc.id, fc.file_id, f.path, f.filename, fc.det_score
+                       FROM faces fc
+                       INNER JOIN files f ON f.id = fc.file_id
+                       WHERE fc.person_id IS NOT NULL AND f.status != 'trash'
+                       ORDER BY fc.det_score DESC"""
+                ).fetchall()
+
+                by_person: Dict[int, List[Tuple[int, int, str, str, float]]] = {}
+                for pid, face_id, file_id, path, fn, score in face_rows:
+                    if root_path and not path_under_root(path, root_path):
+                        continue
+                    if is_in_ai_folder(path, AI_PEOPLE_PREFIX):
+                        continue
+                    by_person.setdefault(pid, []).append((face_id, file_id, path, fn, score))
+
+                result = []
+                for pid, name, is_named, ignored, rep_face_id in people_rows:
+                    entries = by_person.get(pid, [])
+                    if not entries and not is_named:
+                        continue
+                    seen_files: Set[int] = set()
+                    file_ids: List[int] = []
+                    sample_items: List[dict] = []
+                    for face_id, file_id, path, fn, score in entries:
+                        if file_id in seen_files:
+                            continue
+                        seen_files.add(file_id)
+                        file_ids.append(file_id)
+                        if len(sample_items) < 10:
+                            sample_items.append(
+                                {
+                                    "id": file_id,
+                                    "face_id": face_id,
+                                    "filename": fn,
+                                    "path": path,
+                                    "score": round(float(score), 3),
+                                }
+                            )
+                    rep = rep_face_id if any(e[0] == rep_face_id for e in entries) else (entries[0][0] if entries else None)
+                    result.append(
+                        {
+                            "id": pid,
+                            "name": name,
+                            "is_named": bool(is_named),
+                            "ignored": bool(ignored),
+                            "representative_face_id": rep,
+                            "face_count": len(entries),
+                            "photo_count": len(file_ids),
+                            "file_ids": file_ids,
+                            "items": sample_items,
+                        }
+                    )
+                result.sort(key=lambda item: (not item["is_named"], -item["photo_count"], item["id"]))
+                return result
+            except sqlite3.Error as e:
+                logger.error(f"list_people_summary error: {e}")
+                return []
+
+    def rename_person(self, person_id: int, new_name: str) -> bool:
+        cleaned = new_name.strip()
+        if not cleaned:
+            return False
+        with self.lock:
+            try:
+                cur = self.conn.execute(
+                    "UPDATE people SET name = ?, is_named = 1, ignored = 0 WHERE id = ?",
+                    (cleaned, person_id),
+                )
+                self.conn.commit()
+                return cur.rowcount > 0
+            except sqlite3.Error as e:
+                logger.error(f"rename_person error: {e}")
+                return False
+
+    def set_person_ignored(self, person_id: int, ignored: bool) -> bool:
+        with self.lock:
+            try:
+                cur = self.conn.execute(
+                    "UPDATE people SET ignored = ? WHERE id = ?",
+                    (1 if ignored else 0, person_id),
+                )
+                self.conn.commit()
+                return cur.rowcount > 0
+            except sqlite3.Error as e:
+                logger.error(f"set_person_ignored error: {e}")
+                return False
+
+    def merge_people(self, target_person_id: int, source_person_ids: List[int]) -> int:
+        """複数の人物クラスタを target_person_id へ統合する。"""
+        sources = [int(pid) for pid in source_person_ids if int(pid) != int(target_person_id)]
+        if not sources:
+            return 0
+        placeholders = ",".join("?" for _ in sources)
+        with self.lock:
+            try:
+                cur = self.conn.execute(
+                    f"UPDATE faces SET person_id = ? WHERE person_id IN ({placeholders})",
+                    [target_person_id, *sources],
+                )
+                self.conn.execute(
+                    f"DELETE FROM people WHERE id IN ({placeholders})",
+                    sources,
+                )
+                self.conn.commit()
+                return cur.rowcount
+            except sqlite3.Error as e:
+                logger.error(f"merge_people error: {e}")
+                return 0
+
+    def clear_face_data(self) -> dict:
+        """顔スキャン結果と人物クラスタをすべてリセットする。"""
+        with self.lock:
+            try:
+                c1 = self.conn.execute("DELETE FROM faces").rowcount
+                c2 = self.conn.execute("DELETE FROM face_scans").rowcount
+                c3 = self.conn.execute("DELETE FROM people").rowcount
+                self.conn.commit()
+                return {"faces": c1, "scans": c2, "people": c3}
+            except sqlite3.Error as e:
+                logger.error(f"clear_face_data error: {e}")
+                return {"faces": 0, "scans": 0, "people": 0}
 
     def close(self) -> None:
         if self.conn:
