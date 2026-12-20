@@ -1,0 +1,247 @@
+/* ---------------------------------------------------------------------
+ * 6. media（ギャラリー＆一覧グリッド）
+ * ------------------------------------------------------------------- */
+
+.gallery-filter-bar {
+  flex: 1 1 360px;
+}
+
+.gallery-search-input {
+  max-width: 280px;
+}
+
+.filter-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.fchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--md-shape-full);
+  border: 1px solid var(--line-soft);
+  background: var(--bg-2);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--md-duration-short) ease,
+    border-color var(--md-duration-short) ease,
+    color var(--md-duration-short) ease;
+}
+
+.fchip:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+
+.fchip.active {
+  background: var(--md-primary-container);
+  border-color: rgba(232, 163, 61, 0.45);
+  color: var(--md-on-primary-container);
+}
+
+.thumb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--thumb-size, 148px), 1fr));
+  gap: 12px;
+  align-content: start;
+}
+
+.thumb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.thumb-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--md-shape-md);
+  background: var(--panel);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition:
+    background-color var(--md-duration-short) var(--md-ease-standard),
+    border-color var(--md-duration-short) var(--md-ease-standard),
+    box-shadow var(--md-duration-short) var(--md-ease-standard);
+}
+
+.thumb-item:hover {
+  background: var(--panel-hi);
+  border-color: var(--line-strong);
+  box-shadow: var(--md-elevation-2);
+}
+
+.thumb-media {
+  position: relative;
+  width: 100%;
+}
+
+.thumb-item img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  border-radius: var(--md-shape-xs);
+  background: var(--sunken);
+}
+
+.thumb-status-dot {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  z-index: 2;
+  width: 10px;
+  height: 10px;
+  box-shadow: 0 0 0 2px rgba(14, 12, 10, 0.72);
+}
+
+.quick-actions {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  z-index: 2;
+  display: none;
+  gap: 4px;
+}
+
+.gallery-card:hover .quick-actions {
+  display: flex;
+}
+
+.qa-btn {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--md-shape-xs);
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--md-elevation-2);
+}
+
+.qa-keep {
+  background: var(--keep-deep);
+  color: #d4f4dd;
+}
+
+.qa-keep:hover {
+  background: var(--keep);
+  color: #0b2413;
+}
+
+.qa-discard {
+  background: var(--discard-deep);
+  color: #ffdad5;
+}
+
+.qa-discard:hover {
+  background: var(--discard);
+  color: #2b0f0c;
+}
+
+.thumb-item span {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.thumb-meta {
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--ink-3);
+}
+
+.thumb-item.selected,
+.thumb-item.checkbox-card.selected,
+.checkbox-card:has(input[type='checkbox']:checked) {
+  background: var(--panel-hi);
+  border-color: var(--amber);
+  box-shadow: 0 0 0 1px var(--amber), var(--md-elevation-2);
+}
+
+.thumb-item.best {
+  border-color: var(--keep);
+  box-shadow: 0 0 0 1px var(--keep), var(--md-elevation-1);
+}
+
+.checkbox-card input[type='checkbox'] {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  margin: 0;
+}
+
+.thumb-list .thumb-item {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  min-height: 58px;
+}
+
+.thumb-list .thumb-media {
+  width: 56px;
+  height: 56px;
+}
+
+.thumb-list .quick-actions {
+  display: none !important;
+}
+
+.thumb-list .thumb-item.checkbox-card {
+  grid-template-columns: 24px 56px minmax(0, 1fr) auto;
+}
+
+.thumb-list .thumb-item.checkbox-card input[type='checkbox'] {
+  position: static;
+}
+
+.thumb-list .thumb-item img {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+}
+
+.thumb-list .thumb-item span {
+  font-size: 13.5px;
+}
+
+.thumb-list .thumb-item .thumb-meta {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.thumb-list .thumb-badge {
+  position: static;
+  align-self: center;
+}
+
+.thumb-item[draggable='true'] {
+  cursor: grab;
+}
+
+.thumb-item.dragging {
+  opacity: 0.5;
+  cursor: grabbing;
+}

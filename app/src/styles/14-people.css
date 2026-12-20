@@ -1,0 +1,106 @@
+/* ---------------------------------------------------------------------
+ * 11. People (Phase 2 Face Recognition & Clustering)
+ * ------------------------------------------------------------------- */
+
+.ai-mode-select {
+  width: auto;
+  flex: 0 0 auto !important;
+  min-width: 240px !important;
+  max-width: 290px !important;
+}
+
+.person-card.person-ignored {
+  opacity: 0.62;
+}
+
+.person-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.person-avatar-wrap {
+  position: relative;
+  display: block;
+  width: 76px;
+  height: 76px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.person-check {
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  z-index: 2;
+  margin: 0;
+}
+
+.person-avatar {
+  display: block;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--sunken);
+  border: 2px solid var(--line-strong);
+  box-shadow: var(--md-elevation-2);
+}
+
+.person-card.selected .person-avatar {
+  border-color: var(--amber);
+}
+
+.person-avatar-fallback {
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--ink-3);
+}
+
+.person-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.person-badges {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.person-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.person-act-btn {
+  height: 30px;
+  padding: 0 11px;
+  font-size: 11.5px;
+}
+
+.ai-live-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  border-radius: var(--md-shape-sm);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.ai-cat-card.moving {
+  border-color: var(--amber);
+  box-shadow: 0 0 0 1px rgba(232, 163, 61, 0.45), var(--md-elevation-3);
+}

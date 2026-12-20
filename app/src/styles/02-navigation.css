@@ -1,0 +1,310 @@
+/* --- M3 Navigation Drawer（Flex縦積みでフッター見切れを根絶）--------- */
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background: var(--bg-2);
+  border-right: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.sidebar-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 12px 12px;
+}
+
+.nav-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nav-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-title {
+  padding: 0 10px 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--ink-3);
+}
+
+.nav-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: var(--md-shape-full);
+  color: var(--ink-2);
+  text-decoration: none;
+  font-weight: 500;
+  transition:
+    color var(--md-duration-short) var(--md-ease-standard),
+    background-color var(--md-duration-short) var(--md-ease-standard);
+}
+
+.nav-link:hover {
+  color: var(--ink);
+  background: rgba(255, 240, 215, 0.06);
+}
+
+.nav-link.active {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  font-weight: 600;
+}
+
+.nav-link.active .nav-link-icon {
+  color: var(--amber);
+  opacity: 1;
+}
+
+.nav-link-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  opacity: 0.82;
+  color: inherit;
+}
+
+.nav-link-label {
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav-link-badge {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--md-shape-full);
+  padding: 1px 7px;
+  background: var(--raised);
+  color: var(--amber-hi);
+}
+
+.nav-link.active .nav-link-badge {
+  background: rgba(232, 163, 61, 0.24);
+  color: var(--md-on-primary-container);
+}
+
+.nav-link-badge.danger {
+  background: var(--md-error-container);
+  color: var(--md-on-error-container);
+}
+
+/* --- sidebar progress & history（幅を完全に揃える）------------------- */
+
+.sidebar-progress,
+.sidebar-history {
+  margin: 0;
+  padding: 11px 12px;
+  border-radius: var(--md-shape-md);
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+
+.sidebar-progress-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  margin-bottom: 7px;
+}
+
+.sidebar-progress-row b {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.meter {
+  height: 5px;
+  border-radius: var(--md-shape-full);
+  overflow: hidden;
+  background: var(--raised-hi);
+}
+
+.meter-fill {
+  height: 100%;
+  border-radius: var(--md-shape-full);
+  background: var(--amber);
+  transition: width 0.35s var(--md-ease-standard);
+}
+
+.meter-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--ink-3);
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sidebar-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+}
+
+.sidebar-history-undo {
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-2);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.sidebar-history-undo:not(:disabled):hover {
+  color: var(--amber);
+}
+
+.sidebar-history-undo:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+.sidebar-history-empty {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.sidebar-history-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.hist-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 2px;
+}
+
+.hist-row + .hist-row {
+  border-top: 1px solid var(--line);
+}
+
+.hist-row img {
+  width: 32px;
+  height: 24px;
+  object-fit: cover;
+  border-radius: 4px;
+  background: var(--sunken);
+  flex-shrink: 0;
+}
+
+.hist-fn {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status-bead {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.status-bead.keep {
+  background: var(--keep);
+}
+
+.status-bead.discard {
+  background: var(--discard);
+}
+
+.status-bead.skip {
+  background: var(--skip);
+}
+
+/* --- sidebar footer（常に下端に固定・見切れない）--------------------- */
+
+.sidebar-foot {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.side-foot-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.side-foot-block {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  text-decoration: none;
+  color: inherit;
+  border-radius: var(--md-shape-xs);
+  padding: 3px 4px;
+  margin: -3px -4px;
+  transition: background-color var(--md-duration-short) ease;
+}
+
+.side-foot-block:hover {
+  background: rgba(255, 240, 215, 0.06);
+}
+
+.side-foot-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+}
+
+.side-foot-path {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

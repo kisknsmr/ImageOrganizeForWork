@@ -1,0 +1,210 @@
+/* ---------------------------------------------------------------------
+ * 1. app frame / topbar / navigation drawer
+ * ------------------------------------------------------------------- */
+
+.app-frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.app-shell {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: var(--nav-drawer-width) minmax(0, 1fr);
+  overflow: hidden;
+}
+
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid rgba(232, 163, 61, 0.65);
+  outline-offset: 2px;
+}
+
+:where(.nav-link, .mode-btn, .view-tab, .sub-tab):focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px rgba(232, 163, 61, 0.55);
+}
+
+.brand-icon-img {
+  display: block;
+  border-radius: 8px;
+  object-fit: cover;
+  box-shadow: var(--md-elevation-1);
+}
+
+/* --- topbar（3列グリッドで中央切替を厳密に中央配置・右端見切れ防止）--- */
+
+.topbar {
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  min-height: var(--topbar-height);
+  padding: 8px 20px 8px 16px;
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.topbar-brand {
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: inherit;
+  min-width: 0;
+}
+
+.topbar-brand-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.topbar-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+  min-width: 0;
+}
+
+.topbar-brand-name {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.topbar-brand-name b {
+  color: var(--amber);
+  font-weight: 700;
+}
+
+.topbar-brand-sub {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--ink-3);
+  margin-top: 2px;
+  white-space: nowrap;
+}
+
+/* --- M3 セグメント型 2モード切替（「分ける」／「整理する」）----------- */
+
+.mode-switch {
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--md-shape-full);
+  background: var(--sunken);
+  border: 1px solid var(--line-soft);
+}
+
+.mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--md-shape-full);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--md-duration-short) var(--md-ease-standard),
+    background-color var(--md-duration-short) var(--md-ease-standard);
+}
+
+.mode-btn:not(.active):hover {
+  color: var(--ink);
+  background: rgba(255, 240, 215, 0.05);
+}
+
+.mode-btn.active {
+  background: var(--amber);
+  color: var(--md-on-primary);
+  box-shadow: var(--md-elevation-1);
+}
+
+.mode-btn-cnt {
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 7px;
+  border-radius: var(--md-shape-full);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--amber-hi);
+}
+
+.mode-btn.active .mode-btn-cnt {
+  background: rgba(31, 20, 4, 0.16);
+  color: var(--md-on-primary);
+}
+
+.topbar-status {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.api-led {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 500;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.api-led i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--keep);
+  flex-shrink: 0;
+}
+
+.api-led.busy i {
+  background: var(--amber);
+}
+
+.topbar-pace {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+  flex-shrink: 0;
+}
+
+.topbar-pace b {
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0 2px;
+}

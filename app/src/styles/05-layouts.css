@@ -1,0 +1,248 @@
+/* --- 2-pane / 3-pane resizable layouts ------------------------------- */
+
+.gallery-layout {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr)
+    0
+    var(--side-pane-width, clamp(280px, 26vw, 460px));
+  align-items: start;
+  gap: 16px;
+}
+
+.gallery-layout.with-folder {
+  grid-template-columns:
+    minmax(0, 1fr)
+    0
+    var(--side-pane-width, clamp(260px, 20vw, 380px))
+    clamp(240px, 18vw, 320px);
+}
+
+.triage-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(248px, 20vw, 320px);
+  align-items: start;
+  gap: 16px;
+}
+
+.pane-resizer {
+  position: relative;
+  width: 0;
+  align-self: stretch;
+  min-height: 80px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.pane-resizer::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -10px;
+  width: 20px;
+}
+
+.pane-resizer-grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -9px;
+  width: 2px;
+  border-radius: 99px;
+  background: transparent;
+  transition: background-color var(--md-duration-short) ease;
+}
+
+.pane-resizer:hover .pane-resizer-grip,
+.pane-resizer:focus-visible .pane-resizer-grip,
+.pane-resizer.resizing .pane-resizer-grip {
+  background: var(--amber);
+}
+
+.preview-pane,
+.folder-drop-panel,
+.pane {
+  position: sticky;
+  top: calc(var(--toolbar-height) + var(--sp-3));
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  max-height: calc(100dvh - var(--topbar-height) - var(--toolbar-height) - 48px);
+  min-height: 0;
+  padding: 16px;
+  border-radius: var(--md-shape-lg);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: var(--md-elevation-1);
+}
+
+.preview-pane {
+  overflow-y: auto;
+}
+
+.preview-filename {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.preview-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 12px;
+  border-radius: var(--md-shape-sm);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+}
+
+.preview-row {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr);
+  gap: var(--sp-2);
+  align-items: baseline;
+}
+
+.preview-row dt {
+  font-size: 11.5px;
+  line-height: 17px;
+  color: var(--ink-3);
+  font-weight: 500;
+}
+
+.preview-row dd {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.preview-path {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.preview-missing {
+  padding: 8px 11px;
+  border-radius: var(--md-shape-sm);
+  background: var(--md-error-container);
+  color: var(--md-on-error-container);
+  font-size: 12px;
+}
+
+.preview-pane img {
+  width: 100%;
+  min-height: clamp(180px, 24vh, 360px);
+  max-height: clamp(240px, 44vh, 640px);
+  object-fit: contain;
+  border-radius: var(--md-shape-sm);
+  background: var(--sunken);
+  border: 1px solid var(--line);
+}
+
+/* --- master / detail workspace --------------------------------------- */
+
+.workspace {
+  display: grid;
+  grid-template-columns:
+    clamp(220px, 17vw, 310px)
+    minmax(0, 1fr)
+    0
+    var(--side-pane-width, clamp(280px, 22vw, 420px));
+  align-items: start;
+  gap: 16px;
+}
+
+.workspace.with-folder {
+  grid-template-columns:
+    clamp(200px, 14vw, 270px)
+    minmax(0, 1fr)
+    0
+    var(--side-pane-width, clamp(260px, 18vw, 350px))
+    clamp(220px, 15vw, 300px);
+}
+
+.pane-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.pane-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--amber);
+  font-variant-numeric: tabular-nums;
+}
+
+.pane-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 -6px;
+  padding: 0 6px;
+}
+
+.group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.group-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-height: 50px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--md-shape-sm);
+  background: transparent;
+  color: var(--ink-2);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--md-duration-short) var(--md-ease-standard),
+    color var(--md-duration-short) var(--md-ease-standard);
+}
+
+.group-item:hover {
+  background: rgba(255, 240, 215, 0.05);
+  color: var(--ink);
+}
+
+.group-item.selected {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  border-color: rgba(232, 163, 61, 0.3);
+}
+
+.group-item-title {
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-item-meta {
+  font-size: 11.5px;
+  line-height: 15px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.group-item.selected .group-item-meta {
+  color: inherit;
+  opacity: 0.85;
+}

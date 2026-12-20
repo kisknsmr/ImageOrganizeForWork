@@ -1,0 +1,265 @@
+/* ---------------------------------------------------------------------
+ * 4. actions（M3 フラットボタン）
+ * ------------------------------------------------------------------- */
+
+.button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 20px;
+  border: 1px solid transparent;
+  border-radius: var(--md-shape-full);
+  background: var(--amber);
+  color: var(--md-on-primary);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--md-duration-short) var(--md-ease-standard),
+    box-shadow var(--md-duration-short) var(--md-ease-standard),
+    border-color var(--md-duration-short) var(--md-ease-standard),
+    transform 80ms ease;
+}
+
+.button:not(:disabled):hover {
+  background: var(--amber-hi);
+  box-shadow: var(--md-elevation-2);
+}
+
+.button:not(:disabled):active {
+  transform: scale(0.985);
+  box-shadow: var(--md-elevation-0);
+}
+
+.button.secondary {
+  background: var(--raised);
+  color: var(--ink);
+  border-color: var(--line-soft);
+}
+
+.button.secondary:not(:disabled):hover {
+  background: var(--raised-hi);
+  border-color: var(--line-strong);
+  box-shadow: var(--md-elevation-1);
+}
+
+.button.danger {
+  background: var(--md-error-container);
+  color: var(--md-on-error-container);
+  border-color: rgba(227, 116, 103, 0.28);
+}
+
+.button.danger:not(:disabled):hover {
+  background: #612c26;
+  box-shadow: var(--md-elevation-1);
+}
+
+.button.ghost {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+
+.button.ghost:not(:disabled):hover,
+.button.ghost.active {
+  background: rgba(255, 240, 215, 0.06);
+  border-color: rgba(232, 163, 61, 0.45);
+  color: var(--amber-hi);
+  box-shadow: none;
+}
+
+.button.text {
+  background: transparent;
+  color: var(--amber);
+  padding: 0 12px;
+}
+
+.button.text:not(:disabled):hover {
+  background: rgba(232, 163, 61, 0.1);
+  box-shadow: none;
+}
+
+.button:disabled,
+.button[disabled] {
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+  background: rgba(239, 232, 222, 0.08);
+  color: rgba(239, 232, 222, 0.36);
+  border-color: transparent;
+}
+
+.sidebar-icon-button,
+.icon-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: var(--md-shape-full);
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  text-decoration: none;
+  transition:
+    background-color var(--md-duration-short) ease,
+    color var(--md-duration-short) ease;
+}
+
+.sidebar-icon-button:hover,
+.icon-button:hover {
+  color: var(--ink);
+  background: rgba(255, 240, 215, 0.08);
+}
+
+.sidebar-icon-button.active,
+.icon-button.active {
+  color: var(--md-on-primary-container);
+  background: var(--md-primary-container);
+}
+
+.sidebar-icon-button:disabled,
+.icon-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+  pointer-events: none;
+}
+
+/* --- M3 Segmented Controls ------------------------------------------- */
+
+.view-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.view-mode-group {
+  display: inline-flex;
+  height: 36px;
+  padding: 3px;
+  gap: 2px;
+  border-radius: var(--md-shape-full);
+  background: var(--bg-2);
+  border: 1px solid var(--line-soft);
+}
+
+.view-mode-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: var(--md-shape-full);
+  background: transparent;
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    color var(--md-duration-short) ease,
+    background-color var(--md-duration-short) ease;
+}
+
+.view-mode-button:hover {
+  color: var(--ink);
+}
+
+.view-mode-button.active {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+.page-size-select,
+.size-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--md-shape-full);
+  background: var(--bg-2);
+  border: 1px solid var(--line-soft);
+}
+
+.page-size-label,
+.size-icon,
+.size-value {
+  font-size: 11.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.page-size-select select.input {
+  width: auto;
+  min-height: auto;
+  height: 28px;
+  padding: 0 22px 0 4px;
+  border: 0;
+  background-color: transparent;
+  background-position: right 4px center;
+}
+
+.size-control input[type='range'] {
+  width: 110px;
+  accent-color: var(--amber);
+}
+
+.size-value {
+  min-width: 38px;
+  text-align: right;
+  color: var(--amber);
+}
+
+/* --- M3 Assist Chips & Badges ---------------------------------------- */
+
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--md-shape-sm);
+  background: var(--bg-2);
+  border: 1px solid var(--line-soft);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--keep);
+  flex-shrink: 0;
+}
+
+.thumb-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  padding: 2px 7px;
+  border-radius: var(--md-shape-xs);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  background: var(--keep);
+  color: var(--md-on-tertiary);
+  box-shadow: var(--md-elevation-1);
+}

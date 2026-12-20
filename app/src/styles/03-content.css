@@ -1,0 +1,199 @@
+/* ---------------------------------------------------------------------
+ * 2. content region / view tabs / page header / toolbar
+ * ------------------------------------------------------------------- */
+
+.content {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scroll-padding-top: 84px;
+}
+
+/* メイン上部タブ（ページ本文と完全に同じ左パディング 24px で揃える） */
+.view-tabs-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px 24px 0;
+}
+
+.view-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--md-shape-full);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+}
+
+.view-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 15px;
+  border-radius: var(--md-shape-full);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+  transition:
+    background-color var(--md-duration-short) ease,
+    color var(--md-duration-short) ease;
+}
+
+.view-tab:hover {
+  color: var(--ink);
+  background: rgba(255, 240, 215, 0.05);
+}
+
+.view-tab.active {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+.view-tab-n {
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--amber);
+}
+
+.sub-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 3px;
+  border-radius: var(--md-shape-full);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+}
+
+.sub-tab {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--md-shape-full);
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+  transition:
+    background-color var(--md-duration-short) ease,
+    color var(--md-duration-short) ease;
+}
+
+.sub-tab:hover {
+  color: var(--ink);
+}
+
+.sub-tab.active {
+  background: var(--raised);
+  color: var(--amber-hi);
+}
+
+/* 本文は左揃え固定（ワイド画面で中央に浮いてタブとズレる問題を根絶） */
+.page {
+  --page-pad: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 1280px;
+  margin: 0;
+  padding: 0 var(--page-pad) var(--sp-8);
+}
+
+.page.wide {
+  max-width: none;
+}
+
+.page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 18px;
+}
+
+.page-header h2 {
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.page-subtitle {
+  max-width: 80ch;
+  font-size: 13.5px;
+  line-height: 20px;
+  color: var(--ink-2);
+}
+
+.section-title {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.page-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0 calc(var(--page-pad) * -1);
+  padding: 8px var(--page-pad) 10px;
+  background: rgba(20, 18, 15, 0.92);
+  backdrop-filter: blur(10px);
+}
+
+.page-sticky > .toolbar {
+  position: static;
+  margin: 0;
+}
+
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: var(--md-shape-md);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: var(--md-elevation-1);
+}
+
+.toolbar > progress {
+  flex-basis: 100%;
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}

@@ -1,0 +1,107 @@
+/* ---------------------------------------------------------------------
+ * 3. surfaces（M3 フラットな面階層 + 繊細な境界＋柔らかい浮き影）
+ * ------------------------------------------------------------------- */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--md-shape-md);
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: var(--md-elevation-1);
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.card-header > h3,
+.card > h3 {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
+  gap: 12px;
+}
+
+.card.wide {
+  grid-column: span 2;
+}
+
+.list-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.stat-value {
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.kpi-label {
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.card.selectable {
+  position: relative;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--md-duration-short) var(--md-ease-standard),
+    border-color var(--md-duration-short) var(--md-ease-standard),
+    box-shadow var(--md-duration-short) var(--md-ease-standard);
+}
+
+.card.selectable:hover {
+  background: var(--panel-hi);
+  border-color: var(--line-strong);
+  box-shadow: var(--md-elevation-2);
+}
+
+.card.selectable.selected {
+  background: var(--panel-hi);
+  border-color: var(--amber);
+  box-shadow: 0 0 0 1px var(--amber), var(--md-elevation-2);
+}
+
+.result-card {
+  background: var(--md-tertiary-container);
+  color: var(--md-on-tertiary-container);
+  border-color: rgba(100, 190, 126, 0.28);
+}
+
+.result-card .kpi-label,
+.result-card .muted {
+  color: inherit;
+  opacity: 0.85;
+}
+
+.danger-zone {
+  background: var(--bg-2);
+  border-color: rgba(227, 116, 103, 0.42);
+}
+
+.danger-zone > h3 {
+  color: var(--discard);
+}

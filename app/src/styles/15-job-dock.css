@@ -1,0 +1,153 @@
+/* ---------------------------------------------------------------------
+ * 12. Global Floating Job Progress Dock (Always Visible While Moving/Running)
+ * ------------------------------------------------------------------- */
+
+.job-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 950;
+  width: min(640px, calc(100vw - 40px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 16px 14px;
+  border-radius: var(--md-shape-lg);
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-top: 3px solid var(--amber);
+  box-shadow: var(--md-elevation-3), 0 14px 36px rgba(0, 0, 0, 0.55);
+  animation: ps-dock-in var(--md-duration-medium) var(--md-ease-emphasized) both;
+}
+
+.job-dock.paused {
+  border-top-color: var(--ink-3);
+}
+
+.job-dock.done {
+  border-top-color: var(--keep);
+}
+
+.job-dock.error {
+  border-top-color: var(--discard);
+}
+
+@keyframes ps-dock-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 14px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.job-dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.job-dock-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  color: var(--amber);
+}
+
+.job-dock.done .job-dock-title-wrap {
+  color: var(--keep);
+}
+
+.job-dock.error .job-dock-title-wrap {
+  color: var(--discard);
+}
+
+.job-dock.paused .job-dock-title-wrap {
+  color: var(--ink-2);
+}
+
+.job-dock-badge-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+  background: currentColor;
+  color: var(--bg);
+  flex-shrink: 0;
+}
+
+.job-dock-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.job-dock-counts {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--amber-hi);
+  font-variant-numeric: tabular-nums;
+}
+
+.job-dock.done .job-dock-counts {
+  color: var(--keep);
+}
+
+.job-dock-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.job-dock-actions .button {
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+
+.job-dock-message {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.job-dock-bar progress {
+  display: block;
+  width: 100%;
+  height: 7px;
+  border-radius: var(--md-shape-full);
+}
+
+@media (max-width: 960px) {
+  .job-dock {
+    left: 16px;
+    right: 16px;
+    transform: none;
+    width: auto;
+  }
+
+  @keyframes ps-dock-in {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}

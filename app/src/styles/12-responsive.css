@@ -1,0 +1,95 @@
+/* ---------------------------------------------------------------------
+ * 9. responsive
+ * ------------------------------------------------------------------- */
+
+@media (max-width: 1100px) {
+  .topbar {
+    grid-template-columns: auto 1fr;
+  }
+
+  .topbar-status {
+    display: none;
+  }
+
+  .app-shell {
+    grid-template-columns: var(--nav-rail-width) minmax(0, 1fr);
+  }
+
+  .nav-link-label,
+  .nav-link-badge,
+  .sidebar-progress,
+  .sidebar-history,
+  .sidebar-foot {
+    display: none;
+  }
+
+  .sidebar-scroll {
+    padding: 10px 8px;
+  }
+
+  .nav-title {
+    display: none;
+  }
+
+  .nav-link {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .gallery-layout,
+  .gallery-layout.with-folder,
+  .triage-layout,
+  .workspace,
+  .workspace.with-folder {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pane-resizer {
+    display: none;
+  }
+
+  .preview-pane,
+  .folder-drop-panel,
+  .workspace .folder-drop-panel,
+  .pane {
+    position: static;
+    max-height: 60vh;
+  }
+
+  .view-tabs-bar {
+    padding: 12px 14px 0;
+  }
+
+  .triage-hint {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .topbar {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
+
+  .mode-switch {
+    justify-self: start;
+  }
+
+  .page {
+    --page-pad: 14px;
+    padding: 0 var(--page-pad) var(--sp-6);
+  }
+
+  .toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .card.wide {
+    grid-column: auto;
+  }
+
+  .keybar {
+    gap: 7px;
+  }
+}
