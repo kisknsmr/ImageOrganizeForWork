@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api/client'
 import { JobControls } from '../components/JobControls'
@@ -31,34 +31,47 @@ export function PeoplePage() {
   const [similarity, setSimilarity] = useState(0.42)
   const [minFaces, setMinFaces] = useState(2)
   const [includeIgnored, setIncludeIgnored] = useState(false)
+  const [includeVideos, setIncludeVideos] = useState(false)
   const [exportMode, setExportMode] = useState<PeopleExportMode>('hardlink')
   const [destInput, setDestInput] = useState<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<Record<number, boolean>>({})
+  const [exportingPersonIds, setExportingPersonIds] = useState<number[]>([])
   const [draftNames, setDraftNames] = useState<Record<number, string>>({})
 
   const caps = useQuery({
-    queryKey: ['people-capabilities'],
-    queryFn: api.peopleCapabilities,
+    queryKey: ['people-capabilities', includeVideos],
+    queryFn: () => api.peopleCapabilities(includeVideos),
     refetchInterval: jobRunning ? 1500 : 8000,
   })
 
   const peopleQuery = useQuery({
-    queryKey: ['people-list', includeIgnored],
-    queryFn: () => api.peopleList(includeIgnored),
+    queryKey: ['people-list', includeIgnored, includeVideos],
+    queryFn: () => api.peopleList(includeIgnored, includeVideos),
+    placeholderData: keepPreviousData,
   })
 
-  // ジョブ終了時に人物一覧と統計を再取得
+  // ジョブ終了・一時停止時に人物一覧と統計を再取得
+  const isFaceScanning = jobRunning && status.data?.kind === 'face_scan'
+  const isPeopleExporting =
+    jobRunning && (status.data?.kind === 'people_export' || status.data?.kind === 'people_undo')
+  const isPaused = status.data?.paused ?? false
   const wasRunning = useRef(false)
+  const wasPaused = useRef(false)
   useEffect(() => {
-    if (wasRunning.current && !jobRunning) {
+    const finished = wasRunning.current && !jobRunning
+    const pausedNow = jobRunning && !wasPaused.current && isPaused
+    if (finished || pausedNow) {
       queryClient.invalidateQueries({ queryKey: ['people-capabilities'] })
       queryClient.invalidateQueries({ queryKey: ['people-list'] })
+      queryClient.invalidateQueries({ queryKey: ['stats'] })
+      queryClient.invalidateQueries({ queryKey: ['folders'] })
     }
     wasRunning.current = jobRunning
-  }, [jobRunning, queryClient])
+    wasPaused.current = isPaused
+  }, [jobRunning, isPaused, queryClient])
 
   const startScan = useMutation({
-    mutationFn: () => api.peopleScanStart(similarity, minFaces),
+    mutationFn: () => api.peopleScanStart(similarity, minFaces, includeVideos),
     onSuccess: (res) => {
       if (res.started) {
         toast.success('顔スキャンを開始しました（完了時に自動グルーピングします）', '人物判定')
@@ -120,43 +133,28 @@ export function PeoplePage() {
     mutationFn: (payload: {
       dest: string
       mode: PeopleExportMode
+      personIds: number[]
       people: Array<{ name: string; file_ids: number[] }>
-    }) => api.peopleExport(payload.dest, payload.mode, payload.people),
-    onSuccess: async (res) => {
-      const parts: string[] = []
-      if (res.hardlinked > 0) parts.push(`ハードリンク ${res.hardlinked.toLocaleString()} 件`)
-      if (res.copied > 0) parts.push(`コピー ${res.copied.toLocaleString()} 件`)
-      if (res.moved > 0) parts.push(`移動 ${res.moved.toLocaleString()} 件`)
-      if (res.skipped > 0) parts.push(`既存スキップ ${res.skipped.toLocaleString()} 件`)
-      toast.success(
-        `${res.folders.length} フォルダへ出力完了（${parts.join(' / ') || '0 件'}）`,
+    }) => api.peopleExportStart(payload.dest, payload.mode, payload.people),
+    onSuccess: (res, vars) => {
+      setExportingPersonIds(vars.personIds)
+      setSelectedIds({})
+      toast.info(
+        `${vars.people.length} 人（延べ ${res.total.toLocaleString()} 件）の出力を開始しました`,
         '人物フォルダ出力',
       )
-      setSelectedIds({})
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['people-capabilities'] }),
-        queryClient.invalidateQueries({ queryKey: ['people-list'] }),
-        queryClient.invalidateQueries({ queryKey: ['stats'] }),
-      ])
+      refetchStatus()
     },
-    onError: (err) => toast.error(getApiErrorMessage(err), '人物フォルダ出力に失敗しました'),
+    onError: (err) => toast.error(getApiErrorMessage(err), '人物フォルダ出力の開始に失敗しました'),
   })
 
   const undoMutation = useMutation({
-    mutationFn: (batchId: string) => api.peopleUndoExport(batchId),
-    onSuccess: async (res) => {
-      const msg =
-        res.removed_links > 0
-          ? `作成したリンク/コピー ${res.removed_links.toLocaleString()} 件を取り消しました（原本は無傷です）`
-          : `${res.restored.toLocaleString()} 件を元の場所へ戻しました`
-      toast.success(msg, 'Undo 完了')
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['people-capabilities'] }),
-        queryClient.invalidateQueries({ queryKey: ['people-list'] }),
-        queryClient.invalidateQueries({ queryKey: ['stats'] }),
-      ])
+    mutationFn: (batchId: string) => api.peopleUndoExportStart(batchId),
+    onSuccess: () => {
+      toast.info('人物フォルダ出力の取り消しを開始しました', 'Undo')
+      refetchStatus()
     },
-    onError: (err) => toast.error(getApiErrorMessage(err), '元に戻せませんでした'),
+    onError: (err) => toast.error(getApiErrorMessage(err), '取り消しを開始できませんでした'),
   })
 
   const people = useMemo(() => peopleQuery.data?.people ?? [], [peopleQuery.data])
@@ -172,7 +170,14 @@ export function PeoplePage() {
   const totalCount = scanStats?.total ?? 0
   const pendingCount = scanStats?.pending ?? 0
   const totalFaces = scanStats?.total_faces ?? 0
+  const excludedVideos = scanStats?.excluded_videos ?? 0
   const scanPct = totalCount > 0 ? Math.min(100, Math.round((scannedCount / totalCount) * 100)) : 0
+
+  const openInExplorer = (targetPath: string) => {
+    const p = targetPath.trim()
+    if (!p) return
+    api.openFolder(p).catch((err) => toast.error(getApiErrorMessage(err), 'フォルダを開けませんでした'))
+  }
 
   const withPrefix = (name: string) => {
     const trimmed = name.trim() || '無題'
@@ -208,7 +213,12 @@ export function PeoplePage() {
         `※「${prefix}」付きフォルダは次回の走査・AI解析から自動で除外されます。\n実行しますか？`,
     )
     if (!ok) return
-    exportMutation.mutate({ dest, mode: exportMode, people: payload })
+    exportMutation.mutate({
+      dest,
+      mode: exportMode,
+      personIds: targets.map((p) => p.id),
+      people: payload,
+    })
   }
 
   const runMergeChecked = () => {
@@ -268,10 +278,30 @@ export function PeoplePage() {
             <span className="muted" style={{ fontSize: 12 }}>
               検出 {totalFaces.toLocaleString()} 顔 · {people.length.toLocaleString()} 人グループ
             </span>
+            {!includeVideos && excludedVideos > 0 && (
+              <span
+                className="status-chip"
+                title="高速化のため動画は顔スキャンから自動除外しています（必要な場合のみ「動画も含める」をON）"
+              >
+                動画除外 {excludedVideos.toLocaleString()} 件（写真のみ）
+              </span>
+            )}
+            <label
+              className="ai-check-item"
+              title="OFF（推奨）にすると動画を開かずに写真だけ高速スキャンします"
+            >
+              <input
+                type="checkbox"
+                checked={includeVideos}
+                disabled={busy}
+                onChange={(e) => setIncludeVideos(e.target.checked)}
+              />
+              <span>動画も含める</span>
+            </label>
           </div>
 
           <div className="row">
-            {jobRunning && status.data?.kind === 'face_scan' ? (
+            {jobRunning && (status.data?.kind === 'face_scan' || status.data?.kind === 'people_export') ? (
               <JobControls paused={status.data?.paused ?? false} onChanged={refetchStatus} />
             ) : (
               <button
@@ -424,12 +454,23 @@ export function PeoplePage() {
               )}
               <button
                 type="button"
+                className="button ghost"
+                disabled={!destRoot.trim()}
+                title="出力先フォルダをエクスプローラーで開く"
+                onClick={() => openInExplorer(destRoot)}
+              >
+                フォルダを開く
+              </button>
+              <button
+                type="button"
                 className="button"
                 disabled={busy || checkedPeople.length === 0 || !destRoot.trim()}
                 onClick={() => runExport(checkedPeople)}
               >
-                {exportMutation.isPending ? <Spinner size={14} inline /> : null}
-                チェックした {checkedPeople.length} 人を出力（{checkedPhotoCount.toLocaleString()} 枚）
+                {exportMutation.isPending || isPeopleExporting ? <Spinner size={14} inline /> : null}
+                {isPeopleExporting
+                  ? `出力中... (${status.data?.percent ?? 0}%)`
+                  : `チェックした ${checkedPeople.length} 人を出力（${checkedPhotoCount.toLocaleString()} 枚）`}
               </button>
             </div>
           </div>
@@ -437,7 +478,15 @@ export function PeoplePage() {
       )}
 
       {/* Step 3: 人物カード一覧 */}
-      {totalFaces === 0 && !jobRunning ? (
+      {caps.isPending && !caps.data && !peopleQuery.data ? (
+        <QueryState
+          isLoading
+          isError={false}
+          error={null}
+          isEmpty={false}
+          loadingMessage="顔スキャン状況を確認中..."
+        />
+      ) : totalFaces === 0 && !isFaceScanning ? (
         <div className="state-card">
           <div className="triage-empty-body">
             <p className="section-title">まだ顔スキャンが実行されていません</p>
@@ -446,15 +495,32 @@ export function PeoplePage() {
             </p>
           </div>
         </div>
+      ) : isFaceScanning && !isPaused && people.length === 0 ? (
+        <div className="state-card">
+          <div className="triage-empty-body">
+            <p className="section-title">顔スキャンを実行中です...</p>
+            <p className="muted">
+              スキャンが完了（または一時停止）すると自動で同一人物ごとにグループ化され、ここに人物一覧が表示されます。
+            </p>
+          </div>
+        </div>
       ) : (
         <>
           <QueryState
-            isLoading={peopleQuery.isPending}
+            isLoading={peopleQuery.isPending && !peopleQuery.data}
             isError={peopleQuery.isError}
             error={peopleQuery.error}
             isEmpty={false}
             loadingMessage="人物グループを読み込み中..."
           />
+
+          {isFaceScanning && !isPaused && people.length > 0 && (
+            <div className="ai-live-banner">
+              <span className="muted">
+                顔スキャン継続中（{scannedCount.toLocaleString()} / {totalCount.toLocaleString()} 件）— チラつき防止のため一覧は固定表示中です
+              </span>
+            </div>
+          )}
 
           {!peopleQuery.isPending && !peopleQuery.isError && people.length === 0 && (
             <div className="state-card">
@@ -468,12 +534,15 @@ export function PeoplePage() {
             <div className="ai-category-grid">
               {people.map((person) => {
                 const checked = selectedIds[person.id] === true
+                const isExportingThis =
+                  (isPeopleExporting || exportMutation.isPending) &&
+                  exportingPersonIds.includes(person.id)
                 const draft = draftNames[person.id] ?? person.name
                 const dirty = draft.trim() !== '' && draft.trim() !== person.name
                 return (
                   <article
                     key={person.id}
-                    className={`card ai-cat-card person-card ${checked ? 'selected' : ''} ${person.ignored ? 'person-ignored' : ''}`}
+                    className={`card ai-cat-card person-card ${checked ? 'selected' : ''} ${isExportingThis ? 'moving' : ''} ${person.ignored ? 'person-ignored' : ''}`}
                   >
                     <div className="person-top">
                       <label className="person-avatar-wrap" title="チェックして出力または統合対象にする">
@@ -550,7 +619,13 @@ export function PeoplePage() {
                             disabled={busy || !destRoot.trim()}
                             onClick={() => runExport([person])}
                           >
-                            この人だけ出力
+                            {isExportingThis ? (
+                              <>
+                                <Spinner size={12} inline /> 出力中
+                              </>
+                            ) : (
+                              'この人だけ出力'
+                            )}
                           </button>
                           <button
                             type="button"
@@ -599,22 +674,34 @@ export function PeoplePage() {
                     {b.count.toLocaleString()} 件 · {formatDateTime(b.created_at)}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  className="button ghost"
-                  disabled={busy}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        `この出力（${b.count.toLocaleString()} 件）を取り消しますか？（ハードリンク/コピーの場合は原本には一切触れず、作成したリンクだけ削除します）`,
-                      )
-                    ) {
-                      undoMutation.mutate(b.batch_id)
-                    }
-                  }}
-                >
-                  元に戻す
-                </button>
+                <div className="row" style={{ gap: 6 }}>
+                  {b.destination_dir && (
+                    <button
+                      type="button"
+                      className="button ghost"
+                      title={b.destination_dir}
+                      onClick={() => openInExplorer(b.destination_dir!)}
+                    >
+                      フォルダを開く
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="button ghost"
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          `この出力（${b.count.toLocaleString()} 件）を取り消しますか？（ハードリンク/コピーの場合は原本には一切触れず、作成したリンクだけ削除します）`,
+                        )
+                      ) {
+                        undoMutation.mutate(b.batch_id)
+                      }
+                    }}
+                  >
+                    元に戻す
+                  </button>
+                </div>
               </div>
             ))}
           </div>

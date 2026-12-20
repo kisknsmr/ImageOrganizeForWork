@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { API_PORT, api } from '../api/client'
 import { BrandIcon } from './icons'
 import { useTriageHistory } from './triageHistoryStore'
+import { getJobActiveLabel } from './useJobStatus'
 
 export function Topbar() {
   const location = useLocation()
@@ -91,7 +92,7 @@ export function Topbar() {
         <span className={`api-led ${running ? 'busy' : ''}`}>
           <i aria-hidden="true" />
           {running
-            ? `${job.data?.percent ?? 0}% 処理中`
+            ? `${getJobActiveLabel(job.data?.kind)} ${job.data?.percent ?? 0}%`
             : `API 接続中 · 127.0.0.1:${API_PORT}`}
         </span>
         {pacePerHour > 0 ? (

@@ -23,7 +23,7 @@ from PIL import Image, ImageOps
 
 from .config import config
 from .database import DatabaseManager
-from .services import ai_category_service, face_service, organize_service
+from .services import ai_category_service, cross_event_service, face_service, organize_service
 from .services.duplicate_service import run_full_hash
 from .services.preprocess_service import (
     remove_empty_dirs,
@@ -39,6 +39,11 @@ TRIAGE_ACTIONS = {"keep", "discard", "skip"}
 
 class ScanStartRequest(BaseModel):
     root_path: str = Field(..., min_length=1)
+    include_videos: bool = False
+
+
+class OpenFolderRequest(BaseModel):
+    path: str = Field(..., min_length=1)
 
 
 class PreprocessStartRequest(BaseModel):
@@ -144,6 +149,22 @@ class PeopleExportRequest(BaseModel):
     destination_root: str = Field(..., min_length=1)
     mode: Literal["hardlink", "copy", "move"] = "hardlink"
     people: list[PeopleExportItem] = Field(..., min_length=1)
+
+
+class CrossGeocodeRequest(BaseModel):
+    points: list[list[float]] = Field(..., min_length=1)
+
+
+class CrossEventApplyItem(BaseModel):
+    name: str = Field(..., min_length=1)
+    anchor_file_ids: list[int] = Field(default_factory=list)
+    companion_file_ids: list[int] = Field(default_factory=list)
+
+
+class CrossEventApplyRequest(BaseModel):
+    target_folder: str = Field(..., min_length=1)
+    companion_mode: Literal["hardlink", "move", "copy"] = "hardlink"
+    events: list[CrossEventApplyItem] = Field(..., min_length=1)
 
 
 @dataclass
@@ -294,8 +315,14 @@ app.add_middleware(
 )
 
 
-def _run_scanner(root_path: str) -> None:
-    run_scan(db, root_path=root_path, status_cb=jobs.set_status, percent_cb=jobs.set_percent)
+def _run_scanner(root_path: str, include_videos: bool = False) -> None:
+    run_scan(
+        db,
+        root_path=root_path,
+        status_cb=jobs.set_status,
+        percent_cb=jobs.set_percent,
+        include_videos=include_videos,
+    )
 
 
 def _run_analyzer() -> None:
@@ -347,18 +374,21 @@ def _run_full_hash() -> None:
     jobs.set_result(result)
 
 
-def _run_ai_embed() -> None:
+def _run_ai_embed(include_videos: bool = False) -> None:
     result = ai_category_service.run_embedding_job(
         db,
         status_cb=jobs.set_status,
         progress_cb=jobs.set_progress,
         should_stop=jobs.should_stop,
         wait_if_paused=jobs.wait_if_paused,
+        include_videos=include_videos,
     )
     jobs.set_result(result)
 
 
-def _run_face_scan(similarity_threshold: float, min_faces: int) -> None:
+def _run_face_scan(
+    similarity_threshold: float, min_faces: int, include_videos: bool = False
+) -> None:
     result = face_service.run_face_scan_job(
         db,
         status_cb=jobs.set_status,
@@ -367,6 +397,91 @@ def _run_face_scan(similarity_threshold: float, min_faces: int) -> None:
         wait_if_paused=jobs.wait_if_paused,
         auto_cluster_threshold=similarity_threshold,
         auto_cluster_min_faces=min_faces,
+        include_videos=include_videos,
+    )
+    jobs.set_result(result)
+
+
+def _run_ai_move(destination_root: str, categories: list[dict]) -> None:
+    result = ai_category_service.apply_category_plan(
+        db,
+        destination_root=destination_root,
+        categories=categories,
+        status_cb=jobs.set_status,
+        progress_cb=jobs.set_progress,
+        should_stop=jobs.should_stop,
+        wait_if_paused=jobs.wait_if_paused,
+    )
+    jobs.set_result(result)
+
+
+def _run_ai_undo(batch_id: str) -> None:
+    result = ai_category_service.undo_move_batch(
+        db,
+        batch_id,
+        status_cb=jobs.set_status,
+        progress_cb=jobs.set_progress,
+    )
+    jobs.set_result(result)
+
+
+def _run_people_export(destination_root: str, people_items: list[dict], mode: str) -> None:
+    result = face_service.export_people_folders(
+        db,
+        destination_root=destination_root,
+        people_items=people_items,
+        mode=mode,  # type: ignore[arg-type]
+        status_cb=jobs.set_status,
+        progress_cb=jobs.set_progress,
+        should_stop=jobs.should_stop,
+        wait_if_paused=jobs.wait_if_paused,
+    )
+    jobs.set_result(result)
+
+
+def _run_people_undo(batch_id: str) -> None:
+    result = face_service.undo_people_export_batch(
+        db,
+        batch_id,
+        status_cb=jobs.set_status,
+        progress_cb=jobs.set_progress,
+    )
+    jobs.set_result(result)
+
+
+def _run_exif_scan(include_videos: bool = False) -> None:
+    result = cross_event_service.run_exif_scan_job(
+        db,
+        include_videos=include_videos,
+        status_cb=jobs.set_status,
+        progress_cb=jobs.set_progress,
+        should_stop=jobs.should_stop,
+        wait_if_paused=jobs.wait_if_paused,
+    )
+    jobs.set_result(result)
+
+
+def _run_geocode(points: list[tuple[float, float]]) -> None:
+    result = cross_event_service.run_geocode_events_job(
+        db,
+        points=points,
+        status_cb=jobs.set_status,
+        progress_cb=jobs.set_progress,
+        should_stop=jobs.should_stop,
+    )
+    jobs.set_result(result)
+
+
+def _run_cross_move(target_folder: str, events: list[dict], companion_mode: str) -> None:
+    result = cross_event_service.apply_cross_events(
+        db,
+        target_folder=target_folder,
+        events=events,
+        companion_mode=companion_mode,  # type: ignore[arg-type]
+        status_cb=jobs.set_status,
+        progress_cb=jobs.set_progress,
+        should_stop=jobs.should_stop,
+        wait_if_paused=jobs.wait_if_paused,
     )
     jobs.set_result(result)
 
@@ -494,7 +609,7 @@ def scan_start(payload: ScanStartRequest) -> dict:
     # フォルダを変えたのに Home が前のライブラリを表示し続けてしまう。
     db.set_setting("root_path", root_path)
     try:
-        jobs.start("scan", _run_scanner, root_path)
+        jobs.start("scan", _run_scanner, root_path, payload.include_videos)
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return jobs.snapshot()
@@ -588,15 +703,16 @@ def empty_dirs_remove(payload: EmptyDirsRemoveRequest) -> dict:
 
 
 @app.get("/api/scan/check")
-def scan_check(root_path: str) -> dict:
+def scan_check(root_path: str, include_videos: bool = False) -> dict:
     root = os.path.normpath(root_path)
     valid = os.path.isdir(root)
     stats = db.get_root_scope_stats(root)
-    disk_count = count_disk_files(root) if valid else 0
+    disk_count = count_disk_files(root, include_videos=include_videos) if valid else 0
     return {
         "root_path": root,
         "valid": valid,
         "disk_count": disk_count,
+        "include_videos": include_videos,
         **stats,
         "already_up_to_date": stats["total"] > 0 and stats["unprocessed"] == 0,
     }
@@ -951,6 +1067,33 @@ def create_folder(payload: CreateFolderRequest) -> dict:
     return {"ok": True, "path": path}
 
 
+@app.post("/api/folders/open")
+def open_folder_in_os(payload: OpenFolderRequest) -> dict:
+    """指定フォルダ（未作成なら存在する親フォルダ）を OS のエクスプローラーで開く。"""
+    import subprocess
+    import sys
+
+    target = os.path.normpath(payload.path.strip())
+    if not target or not config.validate_path(target):
+        raise HTTPException(status_code=400, detail="無効なフォルダパスです")
+    if not os.path.isdir(target):
+        parent = os.path.dirname(target)
+        if parent and os.path.isdir(parent):
+            target = parent
+        else:
+            raise HTTPException(status_code=404, detail="フォルダがまだ存在しません")
+    try:
+        if os.name == "nt":
+            os.startfile(target)  # type: ignore[attr-defined]
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", target])
+        else:
+            subprocess.Popen(["xdg-open", target])
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"フォルダを開けませんでした: {exc}") from exc
+    return {"ok": True, "path": target}
+
+
 @app.get("/api/settings")
 def get_settings() -> dict:
     return {
@@ -1138,9 +1281,9 @@ def organize_apply(payload: OrganizeApplyRequest) -> dict:
 # Phase 1: AI 自動カテゴリー発見・分類（ONNX CLIP）
 # ----------------------------------------------------------------------
 @app.get("/api/ai/capabilities")
-def ai_capabilities() -> dict:
+def ai_capabilities(include_videos: bool = False) -> dict:
     caps = ai_category_service.runtime_capabilities()
-    stats = db.get_embedding_stats(ai_category_service.MODEL_ID)
+    stats = db.get_embedding_stats(ai_category_service.MODEL_ID, include_videos=include_videos)
     batches = db.get_recent_move_batches(limit=10)
     return {
         **caps,
@@ -1150,14 +1293,14 @@ def ai_capabilities() -> dict:
 
 
 @app.post("/api/ai/embed/start")
-def ai_embed_start() -> dict:
+def ai_embed_start(include_videos: bool = False) -> dict:
     caps = ai_category_service.runtime_capabilities()
     if not caps["available"]:
         raise HTTPException(
             status_code=503,
             detail=f"ONNX CLIP ランタイムが利用できません: {caps.get('error', '未導入')}",
         )
-    stats = db.get_embedding_stats(ai_category_service.MODEL_ID)
+    stats = db.get_embedding_stats(ai_category_service.MODEL_ID, include_videos=include_videos)
     if stats["total"] == 0:
         return {
             "started": False,
@@ -1171,7 +1314,7 @@ def ai_embed_start() -> dict:
             "job": jobs.snapshot(),
         }
     try:
-        jobs.start("ai_embed", _run_ai_embed)
+        jobs.start("ai_embed", _run_ai_embed, include_videos)
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"started": True, "pending": stats["pending"], "job": jobs.snapshot()}
@@ -1191,6 +1334,7 @@ def ai_categories_discover(
     min_category_count: int = Query(5, ge=1, le=500),
     include_unknown_clusters: bool = True,
     only_unsorted: bool = False,
+    include_videos: bool = False,
     max_preview_items: int = Query(12, ge=1, le=50),
 ) -> dict:
     caps = ai_category_service.runtime_capabilities()
@@ -1206,6 +1350,7 @@ def ai_categories_discover(
         include_unknown_clusters=include_unknown_clusters,
         only_unsorted=only_unsorted,
         max_preview_items=max_preview_items,
+        include_videos=include_videos,
     )
 
 
@@ -1253,6 +1398,25 @@ def ai_categories_apply(payload: AiCategoryApplyRequest) -> dict:
     return {"ok": True, **result}
 
 
+@app.post("/api/ai/categories/apply/start")
+def ai_categories_apply_start(payload: AiCategoryApplyRequest) -> dict:
+    root = os.path.normpath(payload.destination_root)
+    parent = os.path.dirname(root) or root
+    if not os.path.isdir(root) and not os.path.isdir(parent):
+        raise HTTPException(status_code=400, detail="出力先フォルダ（または親フォルダ）が存在しません")
+    try:
+        os.makedirs(root, exist_ok=True)
+    except OSError as exc:
+        raise HTTPException(status_code=400, detail=f"出力先フォルダを作成できません: {exc}") from exc
+    cats = [c.model_dump() for c in payload.categories]
+    total_files = sum(len(c.get("file_ids", [])) for c in cats)
+    try:
+        jobs.start("ai_move", _run_ai_move, root, cats)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"started": True, "total": total_files, "job": jobs.snapshot()}
+
+
 @app.get("/api/ai/moves/history")
 def ai_moves_history() -> dict:
     return {"batches": db.get_recent_move_batches(limit=10)}
@@ -1266,13 +1430,22 @@ def ai_moves_undo(batch_id: str) -> dict:
     return {"ok": True, **result}
 
 
+@app.post("/api/ai/moves/{batch_id}/undo/start")
+def ai_moves_undo_start(batch_id: str) -> dict:
+    try:
+        jobs.start("ai_undo", _run_ai_undo, batch_id)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"started": True, "job": jobs.snapshot()}
+
+
 # ----------------------------------------------------------------------
 # Phase 2: 人物の顔認識・クラスタリング＆人物別フォルダ（NTFS ハードリンク）
 # ----------------------------------------------------------------------
 @app.get("/api/people/capabilities")
-def people_capabilities() -> dict:
+def people_capabilities(include_videos: bool = False) -> dict:
     caps = face_service.runtime_capabilities()
-    scan_stats = db.get_face_scan_stats(face_service.FACE_MODEL_ID)
+    scan_stats = db.get_face_scan_stats(face_service.FACE_MODEL_ID, include_videos=include_videos)
     batches = db.get_recent_move_batches(limit=10)
     return {
         **caps,
@@ -1286,11 +1459,12 @@ def people_capabilities() -> dict:
 def people_scan_start(
     similarity_threshold: float = Query(0.42, ge=0.25, le=0.75),
     min_faces: int = Query(2, ge=1, le=50),
+    include_videos: bool = False,
 ) -> dict:
     caps = face_service.runtime_capabilities()
     if not caps["available"]:
         raise HTTPException(status_code=503, detail=caps.get("error") or "顔認識ランタイムが利用できません")
-    stats = db.get_face_scan_stats(face_service.FACE_MODEL_ID)
+    stats = db.get_face_scan_stats(face_service.FACE_MODEL_ID, include_videos=include_videos)
     if stats["total"] == 0:
         return {
             "started": False,
@@ -1298,7 +1472,7 @@ def people_scan_start(
             "job": jobs.snapshot(),
         }
     try:
-        jobs.start("face_scan", _run_face_scan, similarity_threshold, min_faces)
+        jobs.start("face_scan", _run_face_scan, similarity_threshold, min_faces, include_videos)
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"started": True, "pending": stats["pending"], "job": jobs.snapshot()}
@@ -1317,9 +1491,9 @@ def people_cluster(payload: FaceClusterRequest) -> dict:
 
 
 @app.get("/api/people")
-def people_list(include_ignored: bool = False) -> dict:
+def people_list(include_ignored: bool = False, include_videos: bool = False) -> dict:
     people = db.list_people_summary(include_ignored=include_ignored)
-    scan_stats = db.get_face_scan_stats(face_service.FACE_MODEL_ID)
+    scan_stats = db.get_face_scan_stats(face_service.FACE_MODEL_ID, include_videos=include_videos)
     return {
         "people": people,
         "scan_stats": scan_stats,
@@ -1379,6 +1553,25 @@ def people_export(payload: PeopleExportRequest) -> dict:
     return {"ok": True, **result}
 
 
+@app.post("/api/people/export/start")
+def people_export_start(payload: PeopleExportRequest) -> dict:
+    root = os.path.normpath(payload.destination_root)
+    parent = os.path.dirname(root) or root
+    if not os.path.isdir(root) and not os.path.isdir(parent):
+        raise HTTPException(status_code=400, detail="出力先フォルダ（または親フォルダ）が存在しません")
+    try:
+        os.makedirs(root, exist_ok=True)
+    except OSError as exc:
+        raise HTTPException(status_code=400, detail=f"出力先フォルダを作成できません: {exc}") from exc
+    people = [p.model_dump() for p in payload.people]
+    total_files = sum(len(p.get("file_ids", [])) for p in people)
+    try:
+        jobs.start("people_export", _run_people_export, root, people, payload.mode)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"started": True, "total": total_files, "job": jobs.snapshot()}
+
+
 @app.post("/api/people/export/{batch_id}/undo")
 def people_export_undo(batch_id: str) -> dict:
     if jobs.snapshot()["running"]:
@@ -1387,12 +1580,107 @@ def people_export_undo(batch_id: str) -> dict:
     return {"ok": True, **result}
 
 
+@app.post("/api/people/export/{batch_id}/undo/start")
+def people_export_undo_start(batch_id: str) -> dict:
+    try:
+        jobs.start("people_undo", _run_people_undo, batch_id)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"started": True, "job": jobs.snapshot()}
+
+
 @app.post("/api/people/reset")
 def people_reset() -> dict:
     if jobs.snapshot()["running"]:
         raise HTTPException(status_code=409, detail="ジョブ実行中はリセットできません")
     res = db.clear_face_data()
     return {"ok": True, **res}
+
+
+# ----------------------------------------------------------------------
+# Phase 3: 分類後フォルダ深掘り × 時間・場所クロス分類
+# ----------------------------------------------------------------------
+@app.get("/api/cross-events/folders")
+def cross_events_folders(include_videos: bool = False) -> dict:
+    return {
+        "folders": cross_event_service.list_cross_folders(db, include_videos=include_videos),
+        "exif_stats": db.get_exif_scan_stats(include_videos=include_videos),
+        "recent_batches": db.get_recent_move_batches(limit=10),
+    }
+
+
+@app.post("/api/cross-events/exif/start")
+def cross_events_exif_start(include_videos: bool = False) -> dict:
+    stats = db.get_exif_scan_stats(include_videos=include_videos)
+    if stats["pending"] == 0:
+        return {
+            "started": False,
+            "message": f"全 {stats['scanned']:,} 件の撮影日時・GPS は取得済みです。",
+            "job": jobs.snapshot(),
+        }
+    try:
+        jobs.start("exif_scan", _run_exif_scan, include_videos)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"started": True, "pending": stats["pending"], "job": jobs.snapshot()}
+
+
+@app.get("/api/cross-events/preview")
+def cross_events_preview(
+    target_folder: str = Query(..., min_length=1),
+    gap_hours: float = Query(4.0, ge=0.5, le=48.0),
+    window_hours: float = Query(2.0, ge=0.0, le=24.0),
+    max_distance_km: float = Query(5.0, ge=0.5, le=100.0),
+    min_anchor_count: int = Query(2, ge=1, le=50),
+    pull_from_ai_folders: bool = True,
+    include_videos: bool = False,
+    max_preview_items: int = Query(8, ge=1, le=30),
+) -> dict:
+    folder = os.path.normpath(target_folder)
+    if not os.path.isdir(folder):
+        raise HTTPException(status_code=400, detail="指定フォルダが見つかりません")
+    return cross_event_service.build_cross_events(
+        db,
+        target_folder=folder,
+        gap_hours=gap_hours,
+        window_hours=window_hours,
+        max_distance_km=max_distance_km,
+        min_anchor_count=min_anchor_count,
+        pull_from_ai_folders=pull_from_ai_folders,
+        include_videos=include_videos,
+        max_preview_items=max_preview_items,
+    )
+
+
+@app.post("/api/cross-events/geocode/start")
+def cross_events_geocode_start(payload: CrossGeocodeRequest) -> dict:
+    pts: list[tuple[float, float]] = []
+    for item in payload.points:
+        if len(item) >= 2:
+            pts.append((float(item[0]), float(item[1])))
+    if not pts:
+        raise HTTPException(status_code=400, detail="GPS 座標が指定されていません")
+    try:
+        jobs.start("geocode", _run_geocode, pts)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"started": True, "count": len(pts), "job": jobs.snapshot()}
+
+
+@app.post("/api/cross-events/apply/start")
+def cross_events_apply_start(payload: CrossEventApplyRequest) -> dict:
+    folder = os.path.normpath(payload.target_folder)
+    if not os.path.isdir(folder):
+        raise HTTPException(status_code=400, detail="対象フォルダが存在しません")
+    ev_list = [e.model_dump() for e in payload.events]
+    total_files = sum(
+        len(e.get("anchor_file_ids", [])) + len(e.get("companion_file_ids", [])) for e in ev_list
+    )
+    try:
+        jobs.start("cross_move", _run_cross_move, folder, ev_list, payload.companion_mode)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"started": True, "total": total_files, "job": jobs.snapshot()}
 
 
 def main() -> None:

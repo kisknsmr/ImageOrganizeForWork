@@ -35,12 +35,14 @@ def run_scan(
     status_cb: Optional[StatusCallback] = None,
     percent_cb: Optional[PercentCallback] = None,
     should_stop: Optional[StopCallback] = None,
+    include_videos: bool = False,
 ) -> dict:
-    """ファイル走査を実行して DB に新規ファイルを登録する。"""
+    """ファイル走査を実行して DB に新規ファイルを登録する（既定は画像のみ・動画除外で高速化）。"""
     root = os.path.normpath(root_path)
     emit_status = status_cb or (lambda _msg: None)
     emit_percent = percent_cb or (lambda _n: None)
     stopper = should_stop or (lambda: False)
+    allowed_exts = config.ALL_EXTENSIONS if include_videos else config.IMAGE_EXTENSIONS
 
     try:
         emit_status("DB登録パスの実在確認中...")
@@ -70,7 +72,7 @@ def run_scan(
             continue
         for filename in files:
             ext = os.path.splitext(filename)[1].lower()
-            if ext not in config.ALL_EXTENSIONS:
+            if ext not in allowed_exts:
                 continue
             full_path = os.path.normpath(os.path.join(current_root, filename))
             if config.validate_path(full_path):
@@ -123,9 +125,10 @@ def run_scan(
     return {"stopped": False, "registered": registered}
 
 
-def count_disk_files(root_path: str) -> int:
+def count_disk_files(root_path: str, include_videos: bool = False) -> int:
     """フォルダ配下の対象拡張子ファイル数をカウントする（DB登録は行わない、事前確認用）。"""
     root = os.path.normpath(root_path)
+    allowed_exts = config.ALL_EXTENSIONS if include_videos else config.IMAGE_EXTENSIONS
     count = 0
     for current_root, dirs, files in os.walk(root):
         dirs[:] = [
@@ -138,7 +141,7 @@ def count_disk_files(root_path: str) -> int:
             continue
         for filename in files:
             ext = os.path.splitext(filename)[1].lower()
-            if ext not in config.ALL_EXTENSIONS:
+            if ext not in allowed_exts:
                 continue
             full_path = os.path.normpath(os.path.join(current_root, filename))
             if config.validate_path(full_path):

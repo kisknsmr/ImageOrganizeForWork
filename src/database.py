@@ -127,6 +127,24 @@ class DatabaseManager:
                 c.execute('CREATE INDEX IF NOT EXISTS idx_faces_file ON faces (file_id)')
                 c.execute('CREATE INDEX IF NOT EXISTS idx_faces_person ON faces (person_id)')
                 c.execute('CREATE INDEX IF NOT EXISTS idx_faces_model ON faces (model_name)')
+                # Phase 3: EXIF 撮影日時・GPS メタデータキャッシュ（クロス分類用）
+                c.execute('''CREATE TABLE IF NOT EXISTS file_exif (
+                    file_id INTEGER PRIMARY KEY,
+                    taken_at REAL,
+                    taken_source TEXT NOT NULL DEFAULT 'mtime',
+                    lat REAL,
+                    lon REAL,
+                    scanned_at REAL NOT NULL,
+                    FOREIGN KEY(file_id) REFERENCES files(id) ON DELETE CASCADE)''')
+                c.execute('CREATE INDEX IF NOT EXISTS idx_file_exif_taken ON file_exif (taken_at)')
+                # Phase 3: 逆ジオコーディング（GPS → 地名・施設名）の永続キャッシュ
+                c.execute('''CREATE TABLE IF NOT EXISTS geocode_cache (
+                    lat_key TEXT NOT NULL,
+                    lon_key TEXT NOT NULL,
+                    place_name TEXT,
+                    raw_display TEXT,
+                    updated_at REAL NOT NULL,
+                    PRIMARY KEY (lat_key, lon_key))''')
                 self.conn.commit()
             except sqlite3.Error as e:
                 logger.error(f"Failed to initialize database: {e}")
@@ -1165,13 +1183,19 @@ class DatabaseManager:
                 logger.error(f"save_embeddings_batch error: {e}")
                 return 0
 
+    @staticmethod
+    def _is_video_entry(path: str, ext: Optional[str] = None) -> bool:
+        e = (ext or os.path.splitext(path)[1]).lower()
+        return e in config.VIDEO_EXTENSIONS
+
     def get_files_needing_embedding(
         self,
         model_name: str,
         limit: int = 256,
         after_id: int = 0,
+        include_videos: bool = False,
     ) -> List[Tuple[int, str, str]]:
-        """指定モデルの埋め込みが未計算のファイル (id, path, extension) を返す。"""
+        """指定モデルの埋め込みが未計算のファイル (id, path, extension) を返す（既定は画像のみ）。"""
         root_path = self.get_setting("root_path")
         with self.lock:
             try:
@@ -1192,6 +1216,8 @@ class DatabaseManager:
                         continue
                     if is_in_ai_folder(path, config.AI_FOLDER_PREFIX):
                         continue
+                    if not include_videos and self._is_video_entry(path, ext):
+                        continue
                     result.append((fid, path, ext or ""))
                     if len(result) >= limit:
                         break
@@ -1200,13 +1226,13 @@ class DatabaseManager:
                 logger.error(f"get_files_needing_embedding error: {e}")
                 return []
 
-    def get_embedding_stats(self, model_name: str) -> dict:
-        """現在のライブラリに対する AI 埋め込み進捗を返す。"""
+    def get_embedding_stats(self, model_name: str, include_videos: bool = False) -> dict:
+        """現在のライブラリに対する AI 埋め込み進捗を返す（既定は画像のみ・動画除外）。"""
         root_path = self.get_setting("root_path")
         with self.lock:
             try:
                 rows = self.conn.execute(
-                    """SELECT f.path, e.file_id
+                    """SELECT f.path, f.extension, e.file_id, e.dim
                        FROM files f
                        LEFT JOIN file_embeddings e
                          ON f.id = e.file_id AND e.model_name = ?
@@ -1215,31 +1241,50 @@ class DatabaseManager:
                 ).fetchall()
                 total = 0
                 embedded = 0
+                skipped = 0
                 excluded_ai = 0
-                for path, eid in rows:
+                excluded_videos = 0
+                for path, ext, eid, dim in rows:
                     if root_path and not path_under_root(path, root_path):
                         continue
                     if is_in_ai_folder(path, config.AI_FOLDER_PREFIX):
                         excluded_ai += 1
                         continue
+                    if not include_videos and self._is_video_entry(path, ext):
+                        excluded_videos += 1
+                        continue
                     total += 1
                     if eid is not None:
-                        embedded += 1
+                        if (dim or 0) > 0:
+                            embedded += 1
+                        else:
+                            skipped += 1
                 return {
                     "model_name": model_name,
                     "total": total,
                     "embedded": embedded,
-                    "pending": max(0, total - embedded),
+                    "skipped": skipped,
+                    "pending": max(0, total - embedded - skipped),
                     "excluded_ai": excluded_ai,
+                    "excluded_videos": excluded_videos,
                 }
             except sqlite3.Error as e:
                 logger.error(f"get_embedding_stats error: {e}")
-                return {"model_name": model_name, "total": 0, "embedded": 0, "pending": 0}
+                return {
+                    "model_name": model_name,
+                    "total": 0,
+                    "embedded": 0,
+                    "skipped": 0,
+                    "pending": 0,
+                    "excluded_ai": 0,
+                    "excluded_videos": 0,
+                }
 
     def load_embeddings_raw(
         self,
         model_name: str,
         only_unsorted: bool = False,
+        include_videos: bool = False,
     ) -> List[Tuple[int, str, str, str, float, int, str, bytes]]:
         """埋め込み済みファイル (id, path, filename, extension, mtime, size, status, vector) を返す。"""
         root_path = self.get_setting("root_path")
@@ -1251,6 +1296,7 @@ class DatabaseManager:
                        INNER JOIN file_embeddings e
                          ON f.id = e.file_id AND e.model_name = ?
                        WHERE f.status != 'trash'
+                         AND e.dim > 0
                        ORDER BY f.id ASC""",
                     (model_name,),
                 ).fetchall()
@@ -1260,6 +1306,8 @@ class DatabaseManager:
                     if root_path and not path_under_root(path, root_path):
                         continue
                     if is_in_ai_folder(path, config.AI_FOLDER_PREFIX):
+                        continue
+                    if not include_videos and self._is_video_entry(path, row[3]):
                         continue
                     if only_unsorted and row[6] == "sorted":
                         continue
@@ -1355,22 +1403,32 @@ class DatabaseManager:
             try:
                 rows = self.conn.execute(
                     """SELECT batch_id, COUNT(*) AS cnt, MAX(created_at) AS ts,
-                              GROUP_CONCAT(DISTINCT category_name) AS cats
+                              GROUP_CONCAT(DISTINCT category_name) AS cats,
+                              MIN(dest_path) AS sample_dest
                        FROM move_history
                        GROUP BY batch_id
                        ORDER BY ts DESC
                        LIMIT ?""",
                     (limit,),
                 ).fetchall()
-                return [
-                    {
-                        "batch_id": r[0],
-                        "count": r[1],
-                        "created_at": r[2],
-                        "categories": [c for c in (r[3] or "").split(",") if c],
-                    }
-                    for r in rows
-                ]
+                batches: List[dict] = []
+                for r in rows:
+                    cats = [c for c in (r[3] or "").split(",") if c]
+                    sample_dest = r[4] or ""
+                    dest_dir = ""
+                    if sample_dest:
+                        folder_dir = os.path.dirname(sample_dest)
+                        dest_dir = folder_dir if len(cats) <= 1 else os.path.dirname(folder_dir)
+                    batches.append(
+                        {
+                            "batch_id": r[0],
+                            "count": r[1],
+                            "created_at": r[2],
+                            "categories": cats,
+                            "destination_dir": dest_dir,
+                        }
+                    )
+                return batches
             except sqlite3.Error as e:
                 logger.error(f"get_recent_move_batches error: {e}")
                 return []
@@ -1461,15 +1519,15 @@ class DatabaseManager:
     # ------------------------------------------------------------------
     # Phase 2: 顔検出・人物クラスタリング DB 操作
     # ------------------------------------------------------------------
-    def get_face_scan_stats(self, model_name: str) -> dict:
-        """現在のライブラリに対する顔スキャン進捗と検出統計を返す。"""
+    def get_face_scan_stats(self, model_name: str, include_videos: bool = False) -> dict:
+        """現在のライブラリに対する顔スキャン進捗と検出統計を返す（既定は画像のみ・動画除外）。"""
         from src.utils import AI_PEOPLE_PREFIX
 
         root_path = self.get_setting("root_path")
         with self.lock:
             try:
                 rows = self.conn.execute(
-                    """SELECT f.id, f.path, s.face_count
+                    """SELECT f.id, f.path, f.extension, s.face_count
                        FROM files f
                        LEFT JOIN face_scans s
                          ON f.id = s.file_id AND s.model_name = ?
@@ -1480,10 +1538,14 @@ class DatabaseManager:
                 scanned = 0
                 files_with_faces = 0
                 total_faces = 0
-                for _fid, path, fc in rows:
+                excluded_videos = 0
+                for _fid, path, ext, fc in rows:
                     if root_path and not path_under_root(path, root_path):
                         continue
                     if is_in_ai_folder(path, AI_PEOPLE_PREFIX):
+                        continue
+                    if not include_videos and self._is_video_entry(path, ext):
+                        excluded_videos += 1
                         continue
                     total += 1
                     if fc is not None:
@@ -1502,6 +1564,7 @@ class DatabaseManager:
                     "files_with_faces": files_with_faces,
                     "total_faces": total_faces,
                     "people_count": int(people_count),
+                    "excluded_videos": excluded_videos,
                 }
             except sqlite3.Error as e:
                 logger.error(f"get_face_scan_stats error: {e}")
@@ -1513,6 +1576,7 @@ class DatabaseManager:
                     "files_with_faces": 0,
                     "total_faces": 0,
                     "people_count": 0,
+                    "excluded_videos": 0,
                 }
 
     def get_files_needing_face_scan(
@@ -1520,8 +1584,9 @@ class DatabaseManager:
         model_name: str,
         limit: int = 64,
         after_id: int = 0,
+        include_videos: bool = False,
     ) -> List[Tuple[int, str, str]]:
-        """顔スキャン未実施のファイル (id, path, extension) を返す（_AI_人物_* は除外）。"""
+        """顔スキャン未実施のファイル (id, path, extension) を返す（_AI_人物_*・既定は動画も除外）。"""
         from src.utils import AI_PEOPLE_PREFIX
 
         root_path = self.get_setting("root_path")
@@ -1543,6 +1608,8 @@ class DatabaseManager:
                     if root_path and not path_under_root(path, root_path):
                         continue
                     if is_in_ai_folder(path, AI_PEOPLE_PREFIX):
+                        continue
+                    if not include_videos and self._is_video_entry(path, ext):
                         continue
                     result.append((fid, path, ext or ""))
                     if len(result) >= limit:
@@ -1860,6 +1927,262 @@ class DatabaseManager:
             except sqlite3.Error as e:
                 logger.error(f"clear_face_data error: {e}")
                 return {"faces": 0, "scans": 0, "people": 0}
+
+    # ------------------------------------------------------------------
+    # Phase 3: EXIF 撮影日時・GPS キャッシュ & フォルダリリンク（クロス分類用）
+    # ------------------------------------------------------------------
+    def save_file_exif_batch(
+        self,
+        rows: List[Tuple[int, Optional[float], str, Optional[float], Optional[float]]],
+    ) -> int:
+        """(file_id, taken_at, taken_source, lat, lon) を一括保存する。"""
+        if not rows:
+            return 0
+        now_ts = time.time()
+        payload = [(fid, taken_at, src, lat, lon, now_ts) for fid, taken_at, src, lat, lon in rows]
+        with self.lock:
+            try:
+                self.conn.executemany(
+                    """INSERT OR REPLACE INTO file_exif
+                       (file_id, taken_at, taken_source, lat, lon, scanned_at)
+                       VALUES (?, ?, ?, ?, ?, ?)""",
+                    payload,
+                )
+                self.conn.commit()
+                return len(payload)
+            except sqlite3.Error as e:
+                logger.error(f"save_file_exif_batch error: {e}")
+                return 0
+
+    def get_exif_scan_stats(self, include_videos: bool = False) -> dict:
+        """現在のライブラリ全体（_AI_* 含む、_AI_人物_* は除外）の EXIF 取得進捗を返す。"""
+        from src.utils import AI_PEOPLE_PREFIX
+
+        root_path = self.get_setting("root_path")
+        with self.lock:
+            try:
+                rows = self.conn.execute(
+                    """SELECT f.path, f.extension, x.file_id, x.lat
+                       FROM files f
+                       LEFT JOIN file_exif x ON f.id = x.file_id
+                       WHERE f.status != 'trash'"""
+                ).fetchall()
+                total = 0
+                scanned = 0
+                with_gps = 0
+                excluded_videos = 0
+                for path, ext, xid, lat in rows:
+                    if root_path and not path_under_root(path, root_path):
+                        continue
+                    if is_in_ai_folder(path, AI_PEOPLE_PREFIX):
+                        continue
+                    if not include_videos and self._is_video_entry(path, ext):
+                        excluded_videos += 1
+                        continue
+                    total += 1
+                    if xid is not None:
+                        scanned += 1
+                        if lat is not None:
+                            with_gps += 1
+                return {
+                    "total": total,
+                    "scanned": scanned,
+                    "pending": max(0, total - scanned),
+                    "with_gps": with_gps,
+                    "excluded_videos": excluded_videos,
+                }
+            except sqlite3.Error as e:
+                logger.error(f"get_exif_scan_stats error: {e}")
+                return {
+                    "total": 0,
+                    "scanned": 0,
+                    "pending": 0,
+                    "with_gps": 0,
+                    "excluded_videos": 0,
+                }
+
+    def get_files_needing_exif(
+        self,
+        limit: int = 256,
+        after_id: int = 0,
+        include_videos: bool = False,
+    ) -> List[Tuple[int, str, str, str, float]]:
+        """EXIF 未取得のファイル (id, path, filename, extension, mtime) を返す。"""
+        from src.utils import AI_PEOPLE_PREFIX
+
+        root_path = self.get_setting("root_path")
+        with self.lock:
+            try:
+                rows = self.conn.execute(
+                    """SELECT f.id, f.path, f.filename, f.extension, f.mtime
+                       FROM files f
+                       LEFT JOIN file_exif x ON f.id = x.file_id
+                       WHERE f.status != 'trash'
+                         AND f.id > ?
+                         AND x.file_id IS NULL
+                       ORDER BY f.id ASC""",
+                    (after_id,),
+                ).fetchall()
+                result: List[Tuple[int, str, str, str, float]] = []
+                for fid, path, fname, ext, mtime in rows:
+                    if root_path and not path_under_root(path, root_path):
+                        continue
+                    if is_in_ai_folder(path, AI_PEOPLE_PREFIX):
+                        continue
+                    if not include_videos and self._is_video_entry(path, ext):
+                        continue
+                    result.append((fid, path, fname or os.path.basename(path), ext or "", float(mtime or 0.0)))
+                    if len(result) >= limit:
+                        break
+                return result
+            except sqlite3.Error as e:
+                logger.error(f"get_files_needing_exif error: {e}")
+                return []
+
+    def get_files_with_exif_in_scope(self, include_videos: bool = False) -> List[dict]:
+        """ライブラリ全体（_AI_* 含む、_AI_人物_* 除外）のファイル＋EXIF 情報を返す。"""
+        from src.utils import AI_PEOPLE_PREFIX
+
+        root_path = self.get_setting("root_path")
+        with self.lock:
+            try:
+                rows = self.conn.execute(
+                    """SELECT f.id, f.path, f.filename, f.extension, f.mtime, f.size,
+                              x.taken_at, x.taken_source, x.lat, x.lon
+                       FROM files f
+                       LEFT JOIN file_exif x ON f.id = x.file_id
+                       WHERE f.status != 'trash'"""
+                ).fetchall()
+                out: List[dict] = []
+                for fid, path, fname, ext, mtime, size, taken_at, taken_src, lat, lon in rows:
+                    if root_path and not path_under_root(path, root_path):
+                        continue
+                    if is_in_ai_folder(path, AI_PEOPLE_PREFIX):
+                        continue
+                    if not include_videos and self._is_video_entry(path, ext):
+                        continue
+                    out.append(
+                        {
+                            "id": fid,
+                            "path": path,
+                            "filename": fname or os.path.basename(path),
+                            "extension": ext or "",
+                            "mtime": float(mtime or 0.0),
+                            "size": int(size or 0),
+                            "taken_at": float(taken_at) if taken_at is not None else None,
+                            "taken_source": taken_src,
+                            "lat": float(lat) if lat is not None else None,
+                            "lon": float(lon) if lon is not None else None,
+                        }
+                    )
+                return out
+            except sqlite3.Error as e:
+                logger.error(f"get_files_with_exif_in_scope error: {e}")
+                return []
+
+    def sync_folder_files_with_relink(
+        self,
+        folder_path: str,
+        include_videos: bool = False,
+    ) -> dict:
+        """
+        指定フォルダ直下の実ファイルを DB と同期する。
+        エクスプローラーでフォルダ名を変更・移動した場合でも、ディスク上に無い旧レコードと
+        (filename, size) が一致すれば同じ file_id のままパスをリリンクし、AI/顔データを維持する。
+        """
+        norm_dir = os.path.normpath(folder_path)
+        if not os.path.isdir(norm_dir):
+            return {"synced": 0, "relinked": 0, "inserted": 0}
+
+        allowed = config.ALL_EXTENSIONS if include_videos else config.IMAGE_EXTENSIONS
+        disk_entries: List[Tuple[str, str, str, int, float]] = []
+        try:
+            for name in os.listdir(norm_dir):
+                full = os.path.normpath(os.path.join(norm_dir, name))
+                if not os.path.isfile(full):
+                    continue
+                ext = os.path.splitext(name)[1].lower()
+                if ext not in allowed:
+                    continue
+                try:
+                    st = os.stat(full)
+                    disk_entries.append((full, name, ext, int(st.st_size), float(st.st_mtime)))
+                except OSError:
+                    continue
+        except OSError as e:
+            logger.error(f"sync_folder_files_with_relink listdir error: {e}")
+            return {"synced": 0, "relinked": 0, "inserted": 0}
+
+        relinked = 0
+        inserted = 0
+        with self.lock:
+            try:
+                existing_paths = {
+                    os.path.normcase(os.path.normpath(r[0])): r[1]
+                    for r in self.conn.execute("SELECT path, id FROM files").fetchall()
+                }
+                for full, name, ext, size, mtime in disk_entries:
+                    key = os.path.normcase(full)
+                    if key in existing_paths:
+                        continue
+                    # 同一ファイル名＋サイズで実体が消えている旧レコードがあればパスをリリンク
+                    candidates = self.conn.execute(
+                        "SELECT id, path, mtime FROM files WHERE filename = ? AND size = ? AND status != 'trash'",
+                        (name, size),
+                    ).fetchall()
+                    matched_id: Optional[int] = None
+                    for cid, old_path, old_mtime in candidates:
+                        if old_path and not os.path.exists(old_path):
+                            if old_mtime is None or abs(float(old_mtime) - mtime) <= 5.0:
+                                matched_id = cid
+                                break
+                    if matched_id is not None:
+                        self.conn.execute(
+                            "UPDATE files SET path = ? WHERE id = ?",
+                            (full, matched_id),
+                        )
+                        existing_paths[key] = matched_id
+                        relinked += 1
+                    else:
+                        cur = self.conn.execute(
+                            "INSERT OR IGNORE INTO files (path, filename, extension, size, mtime, status) "
+                            "VALUES (?, ?, ?, ?, ?, 'analyzed')",
+                            (full, name, ext, size, mtime),
+                        )
+                        if cur.rowcount > 0:
+                            inserted += 1
+                            existing_paths[key] = cur.lastrowid
+                if relinked or inserted:
+                    self.conn.commit()
+            except sqlite3.Error as e:
+                logger.error(f"sync_folder_files_with_relink db error: {e}")
+        return {"synced": len(disk_entries), "relinked": relinked, "inserted": inserted}
+
+    def get_cached_geocode(self, lat_key: str, lon_key: str) -> Optional[str]:
+        with self.lock:
+            try:
+                row = self.conn.execute(
+                    "SELECT place_name FROM geocode_cache WHERE lat_key = ? AND lon_key = ?",
+                    (lat_key, lon_key),
+                ).fetchone()
+                return row[0] if row is not None else None
+            except sqlite3.Error:
+                return None
+
+    def save_cached_geocode(
+        self, lat_key: str, lon_key: str, place_name: str, raw_display: str = ""
+    ) -> None:
+        with self.lock:
+            try:
+                self.conn.execute(
+                    """INSERT OR REPLACE INTO geocode_cache
+                       (lat_key, lon_key, place_name, raw_display, updated_at)
+                       VALUES (?, ?, ?, ?, ?)""",
+                    (lat_key, lon_key, place_name, raw_display, time.time()),
+                )
+                self.conn.commit()
+            except sqlite3.Error as e:
+                logger.error(f"save_cached_geocode error: {e}")
 
     def close(self) -> None:
         if self.conn:

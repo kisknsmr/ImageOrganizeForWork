@@ -1,6 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api/client'
+import { CrossEventPanel } from '../components/CrossEventPanel'
 import { JobControls } from '../components/JobControls'
 import { QueryState } from '../components/QueryState'
 import { Spinner } from '../components/Spinner'
@@ -17,7 +18,7 @@ async function pickFolderDialog(): Promise<string | null> {
   return typeof selected === 'string' ? selected : null
 }
 
-type OrganizeTab = 'ai' | 'time'
+type OrganizeTab = 'ai' | 'cross' | 'time'
 
 const SOURCE_BADGE: Record<AiDiscoveredCategory['source'], { label: string; cls: string }> = {
   builtin: { label: '自動発見', cls: 'ai-badge-builtin' },
@@ -49,9 +50,11 @@ export function AiOrganizePage() {
   const [minCategoryCount, setMinCategoryCount] = useState(5)
   const [includeClusters, setIncludeClusters] = useState(true)
   const [onlyUnsorted, setOnlyUnsorted] = useState(false)
+  const [includeVideos, setIncludeVideos] = useState(false)
   const [aiDestInput, setAiDestInput] = useState<string | null>(null)
   const [aiNames, setAiNames] = useState<Record<string, string>>({})
   const [aiIncluded, setAiIncluded] = useState<Record<string, boolean>>({})
+  const [movingCatIds, setMovingCatIds] = useState<string[]>([])
   const [newConceptName, setNewConceptName] = useState('')
   const [newConceptPrompt, setNewConceptPrompt] = useState('')
   const [showAddConcept, setShowAddConcept] = useState(false)
@@ -64,48 +67,62 @@ export function AiOrganizePage() {
   const [timeIncluded, setTimeIncluded] = useState<Record<string, boolean>>({})
 
   const aiCaps = useQuery({
-    queryKey: ['ai-capabilities'],
-    queryFn: api.aiCapabilities,
+    queryKey: ['ai-capabilities', includeVideos],
+    queryFn: () => api.aiCapabilities(includeVideos),
     refetchInterval: jobRunning ? 1500 : 8000,
   })
 
   const embeddedCount = aiCaps.data?.embedding_stats.embedded ?? 0
+  const skippedEmbed = aiCaps.data?.embedding_stats.skipped ?? 0
+  const excludedVideos = aiCaps.data?.embedding_stats.excluded_videos ?? 0
   const totalFiles = aiCaps.data?.embedding_stats.total ?? 0
   const pendingEmbed = aiCaps.data?.embedding_stats.pending ?? 0
-  const embedPct = totalFiles > 0 ? Math.min(100, Math.round((embeddedCount / totalFiles) * 100)) : 0
+  const doneEmbed = embeddedCount + skippedEmbed
+  const embedPct = totalFiles > 0 ? Math.min(100, Math.round((doneEmbed / totalFiles) * 100)) : 0
+
+  const isAiEmbedding = jobRunning && status.data?.kind === 'ai_embed'
+  const isAiMoving =
+    jobRunning && (status.data?.kind === 'ai_move' || status.data?.kind === 'ai_undo')
+  const isPaused = status.data?.paused ?? false
 
   const discover = useQuery({
-    queryKey: [
-      'ai-discover',
-      minScore,
-      minCategoryCount,
-      includeClusters,
-      onlyUnsorted,
-      embeddedCount,
-    ],
+    queryKey: ['ai-discover', minScore, minCategoryCount, includeClusters, onlyUnsorted, includeVideos],
     queryFn: () =>
       api.aiDiscoverCategories({
         minScore,
         minCategoryCount,
         includeUnknownClusters: includeClusters,
         onlyUnsorted,
+        includeVideos,
         maxPreviewItems: 10,
       }),
-    enabled: tab === 'ai' && (aiCaps.data?.available ?? false) && embeddedCount > 0,
+    enabled:
+      tab === 'ai' &&
+      (aiCaps.data?.available ?? false) &&
+      embeddedCount > 0 &&
+      (!isAiEmbedding || isPaused) &&
+      !isAiMoving,
+    placeholderData: keepPreviousData,
   })
 
-  // ジョブが止まった／進んだときに自動発見を再取得
+  // ジョブが完了・中止・一時停止したタイミングでだけ一覧と統計を再取得（実行中のチラつきを防ぐ）
   const wasRunning = useRef(false)
+  const wasPaused = useRef(false)
   useEffect(() => {
-    if (wasRunning.current && !jobRunning) {
+    const finished = wasRunning.current && !jobRunning
+    const pausedNow = jobRunning && !wasPaused.current && isPaused
+    if (finished || pausedNow) {
       queryClient.invalidateQueries({ queryKey: ['ai-capabilities'] })
       queryClient.invalidateQueries({ queryKey: ['ai-discover'] })
+      queryClient.invalidateQueries({ queryKey: ['stats'] })
+      queryClient.invalidateQueries({ queryKey: ['folders'] })
     }
     wasRunning.current = jobRunning
-  }, [jobRunning, queryClient])
+    wasPaused.current = isPaused
+  }, [jobRunning, isPaused, queryClient])
 
   const startEmbed = useMutation({
-    mutationFn: api.aiEmbedStart,
+    mutationFn: () => api.aiEmbedStart(includeVideos),
     onSuccess: (res) => {
       if (res.started) {
         toast.success('AI 特徴解析を開始しました', 'AI 自動分類')
@@ -130,45 +147,30 @@ export function AiOrganizePage() {
   })
 
   const aiApply = useMutation({
-    mutationFn: (payload: { dest: string; categories: Array<{ name: string; file_ids: number[] }> }) =>
-      api.aiApplyCategories(payload.dest, payload.categories),
-    onSuccess: async (res) => {
-      const failed = res.failed_ids?.length ?? 0
-      if (failed > 0) {
-        toast.warning(`移動: ${res.moved} 件 / 失敗: ${failed} 件`, 'AI 自動分類')
-      } else {
-        toast.success(
-          `${res.moved.toLocaleString()} 件を ${res.folders.length} カテゴリーフォルダへ移動しました（Undo可）`,
-          'AI 自動分類',
-        )
-      }
+    mutationFn: (payload: {
+      dest: string
+      catIds: string[]
+      categories: Array<{ name: string; file_ids: number[] }>
+    }) => api.aiApplyCategoriesStart(payload.dest, payload.categories),
+    onSuccess: (res, vars) => {
+      setMovingCatIds(vars.catIds)
       setAiIncluded({})
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['ai-capabilities'] }),
-        queryClient.invalidateQueries({ queryKey: ['ai-discover'] }),
-        queryClient.invalidateQueries({ queryKey: ['stats'] }),
-        queryClient.invalidateQueries({ queryKey: ['folders'] }),
-      ])
+      toast.info(
+        `${vars.categories.length} フォルダ（計 ${res.total.toLocaleString()} 件）の移動を開始しました`,
+        'フォルダ移動',
+      )
+      refetchStatus()
     },
-    onError: (err) => toast.error(getApiErrorMessage(err), 'カテゴリー移動に失敗しました'),
+    onError: (err) => toast.error(getApiErrorMessage(err), 'カテゴリー移動の開始に失敗しました'),
   })
 
   const undoBatch = useMutation({
-    mutationFn: (batchId: string) => api.aiUndoMoveBatch(batchId),
-    onSuccess: async (res) => {
-      toast.success(
-        `${res.restored.toLocaleString()} 件を元の場所へ戻しました` +
-          (res.removed_dirs > 0 ? `（空フォルダ ${res.removed_dirs} 個削除）` : ''),
-        'Undo 完了',
-      )
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['ai-capabilities'] }),
-        queryClient.invalidateQueries({ queryKey: ['ai-discover'] }),
-        queryClient.invalidateQueries({ queryKey: ['stats'] }),
-        queryClient.invalidateQueries({ queryKey: ['folders'] }),
-      ])
+    mutationFn: (batchId: string) => api.aiUndoMoveBatchStart(batchId),
+    onSuccess: () => {
+      toast.info('元のフォルダへ戻す処理を開始しました', 'Undo')
+      refetchStatus()
     },
-    onError: (err) => toast.error(getApiErrorMessage(err), '元に戻す処理に失敗しました'),
+    onError: (err) => toast.error(getApiErrorMessage(err), '元に戻す処理の開始に失敗しました'),
   })
 
   const categories = useMemo(() => discover.data?.categories ?? [], [discover.data])
@@ -206,7 +208,7 @@ export function AiOrganizePage() {
         '（移動後も「直前の移動履歴」からワンクリックで元に戻せます）\n実行しますか？',
     )
     if (!ok) return
-    aiApply.mutate({ dest, categories: payload })
+    aiApply.mutate({ dest, catIds: targetCategories.map((c) => c.id), categories: payload })
   }
 
   // --- 既存: 日時イベントまとめ queries ---
@@ -219,6 +221,7 @@ export function AiOrganizePage() {
     queryKey: ['organize-preview', gapHours, minGroupSize],
     queryFn: () => api.organizePreview(gapHours, minGroupSize, 8),
     enabled: tab === 'time',
+    placeholderData: keepPreviousData,
   })
   const timeGroups = useMemo(() => timePreview.data?.groups ?? [], [timePreview.data])
   const isTimeIncluded = (g: OrganizeGroup) => timeIncluded[g.id] ?? g.start_time != null
@@ -245,6 +248,12 @@ export function AiOrganizePage() {
     onError: (err) => toast.error(getApiErrorMessage(err), '整理の適用に失敗しました'),
   })
 
+  const openInExplorer = (targetPath: string) => {
+    const p = targetPath.trim()
+    if (!p) return
+    api.openFolder(p).catch((err) => toast.error(getApiErrorMessage(err), 'フォルダを開けませんでした'))
+  }
+
   const busy = startEmbed.isPending || aiApply.isPending || undoBatch.isPending || jobRunning
   const recentBatches = aiCaps.data?.recent_batches ?? []
 
@@ -270,6 +279,15 @@ export function AiOrganizePage() {
           <button
             type="button"
             role="tab"
+            aria-selected={tab === 'cross'}
+            className={`view-mode-button ${tab === 'cross' ? 'active' : ''}`}
+            onClick={() => setTab('cross')}
+          >
+            イベント深掘り（クロス）
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={tab === 'time'}
             className={`view-mode-button ${tab === 'time' ? 'active' : ''}`}
             onClick={() => setTab('time')}
@@ -279,7 +297,14 @@ export function AiOrganizePage() {
         </div>
       </header>
 
-      {tab === 'ai' ? (
+      {tab === 'cross' ? (
+        <CrossEventPanel
+          jobData={status.data}
+          jobRunning={jobRunning}
+          jobKindLabel={jobKindLabel}
+          refetchStatus={refetchStatus}
+        />
+      ) : tab === 'ai' ? (
         <>
           {/* Step 1: AI 特徴解析ステータス & GPU 実行コントロール */}
           <article className="card ai-embed-card">
@@ -293,9 +318,25 @@ export function AiOrganizePage() {
                   AI 特徴解析: <b>{embeddedCount.toLocaleString()}</b> / {totalFiles.toLocaleString()} 件（
                   {embedPct}%）
                 </span>
+                {skippedEmbed > 0 && (
+                  <span
+                    className="status-chip"
+                    title="ディスク上に存在しないファイル・壊れた画像/動画・非画像キャッシュ等のため自動スキップ済み（再スキャンで不在ファイルは整理されます）"
+                  >
+                    読込不可・不在スキップ {skippedEmbed.toLocaleString()} 件
+                  </span>
+                )}
                 {(aiCaps.data?.embedding_stats.excluded_ai ?? 0) > 0 && (
                   <span className="status-chip" title="「_AI_」フォルダへ分類済みのため次回解析から自動除外">
                     {aiPrefix}分類済 除外 {(aiCaps.data?.embedding_stats.excluded_ai ?? 0).toLocaleString()} 件
+                  </span>
+                )}
+                {!includeVideos && excludedVideos > 0 && (
+                  <span
+                    className="status-chip"
+                    title="高速化＆写真・動画の混在防止のため動画は自動除外しています（必要な場合のみ下の「動画も含める」をON）"
+                  >
+                    動画除外 {excludedVideos.toLocaleString()} 件（写真のみ）
                   </span>
                 )}
                 {pendingEmbed > 0 && !jobRunning && (
@@ -306,7 +347,7 @@ export function AiOrganizePage() {
               </div>
 
               <div className="row">
-                {jobRunning && status.data?.kind === 'ai_embed' ? (
+                {jobRunning && (status.data?.kind === 'ai_embed' || status.data?.kind === 'ai_move') ? (
                   <JobControls paused={status.data?.paused ?? false} onChanged={refetchStatus} />
                 ) : (
                   <button
@@ -411,6 +452,19 @@ export function AiOrganizePage() {
                   <span>未移動のみ対象</span>
                 </label>
 
+                <label
+                  className="ai-check-item"
+                  title="OFF（推奨）にすると動画をスキップして走査・解析を高速化し、写真フォルダへの動画混在を防ぎます"
+                >
+                  <input
+                    type="checkbox"
+                    checked={includeVideos}
+                    disabled={busy}
+                    onChange={(e) => setIncludeVideos(e.target.checked)}
+                  />
+                  <span>動画も含める</span>
+                </label>
+
                 <button
                   type="button"
                   className="button ghost"
@@ -477,6 +531,15 @@ export function AiOrganizePage() {
                   )}
                   <button
                     type="button"
+                    className="button ghost"
+                    disabled={!aiDestRoot.trim()}
+                    title="出力先フォルダをエクスプローラーで開く"
+                    onClick={() => openInExplorer(aiDestRoot)}
+                  >
+                    フォルダを開く
+                  </button>
+                  <button
+                    type="button"
                     className="button secondary"
                     disabled={busy || categories.length === 0}
                     onClick={() =>
@@ -501,9 +564,10 @@ export function AiOrganizePage() {
                     disabled={busy || selectedAiCategories.length === 0 || !aiDestRoot.trim()}
                     onClick={() => runAiApply(selectedAiCategories)}
                   >
-                    {aiApply.isPending ? <Spinner size={14} inline /> : null}
-                    チェックした {selectedAiCategories.length} フォルダへ移動（
-                    {selectedAiFileCount.toLocaleString()} 枚）
+                    {aiApply.isPending || isAiMoving ? <Spinner size={14} inline /> : null}
+                    {isAiMoving
+                      ? `移動中... (${status.data?.percent ?? 0}%)`
+                      : `チェックした ${selectedAiCategories.length} フォルダへ移動（${selectedAiFileCount.toLocaleString()} 枚）`}
                   </button>
                 </div>
               </div>
@@ -511,7 +575,15 @@ export function AiOrganizePage() {
           )}
 
           {/* Step 3: 発見されたカテゴリーフォルダ候補グリッド */}
-          {embeddedCount === 0 ? (
+          {aiCaps.isPending && !aiCaps.data ? (
+            <QueryState
+              isLoading
+              isError={false}
+              error={null}
+              isEmpty={false}
+              loadingMessage="AI 解析状況を確認中..."
+            />
+          ) : embeddedCount === 0 && !isAiEmbedding ? (
             <div className="state-card">
               <div className="triage-empty-body">
                 <p className="section-title">まだ AI 特徴解析が実行されていません</p>
@@ -520,15 +592,52 @@ export function AiOrganizePage() {
                 </p>
               </div>
             </div>
+          ) : isAiEmbedding && !isPaused && categories.length === 0 ? (
+            <div className="state-card">
+              <div className="triage-empty-body">
+                <p className="section-title">AI 特徴解析を実行中です...</p>
+                <p className="muted">
+                  解析が完了または一時停止すると、自動発見されたカテゴリー一覧がここに表示されます（解析中のチラつきを防ぐため一覧更新を抑止しています）。
+                </p>
+                {embeddedCount > 0 && (
+                  <button
+                    type="button"
+                    className="button ghost"
+                    onClick={() => discover.refetch()}
+                    disabled={discover.isFetching}
+                  >
+                    ここまでの {embeddedCount.toLocaleString()} 件で今すぐ仮集計する
+                  </button>
+                )}
+              </div>
+            </div>
           ) : (
             <>
               <QueryState
-                isLoading={discover.isPending}
+                isLoading={discover.isPending && !discover.data}
                 isError={discover.isError}
                 error={discover.error}
                 isEmpty={false}
                 loadingMessage="カテゴリーフォルダ候補を自動集計中..."
               />
+
+              {isAiEmbedding && !isPaused && categories.length > 0 && (
+                <div className="ai-live-banner">
+                  <span className="muted">
+                    解析継続中（{embeddedCount.toLocaleString()} / {totalFiles.toLocaleString()} 件）— チラつき防止のため一覧は固定表示中です
+                  </span>
+                  <button
+                    type="button"
+                    className="button ghost"
+                    style={{ height: 30, padding: '0 12px', fontSize: 12 }}
+                    onClick={() => discover.refetch()}
+                    disabled={discover.isFetching}
+                  >
+                    {discover.isFetching ? <Spinner size={12} inline /> : null}
+                    最新状態で更新
+                  </button>
+                </div>
+              )}
 
               {!discover.isPending && !discover.isError && categories.length === 0 && (
                 <div className="state-card">
@@ -542,12 +651,14 @@ export function AiOrganizePage() {
                 <div className="ai-category-grid">
                   {categories.map((cat) => {
                     const checked = isAiIncluded(cat)
+                    const isMovingThis =
+                      (isAiMoving || aiApply.isPending) && movingCatIds.includes(cat.id)
                     const badge = SOURCE_BADGE[cat.source]
                     const displayName = aiNames[cat.id] ?? cat.name
                     return (
                       <article
                         key={cat.id}
-                        className={`card ai-cat-card ${checked ? 'selected' : ''}`}
+                        className={`card ai-cat-card ${checked ? 'selected' : ''} ${isMovingThis ? 'moving' : ''}`}
                       >
                         <div className="ai-cat-head">
                           <label className="ai-cat-check">
@@ -587,7 +698,13 @@ export function AiOrganizePage() {
                             title={`このカテゴリーの ${cat.count} 枚だけを「${withAiPrefix(displayName)}」フォルダへ移動`}
                             onClick={() => runAiApply([cat])}
                           >
-                            移動
+                            {isMovingThis ? (
+                              <>
+                                <Spinner size={12} inline /> 移動中
+                              </>
+                            ) : (
+                              '移動'
+                            )}
                           </button>
                         </div>
 
@@ -655,22 +772,34 @@ export function AiOrganizePage() {
                         {b.count.toLocaleString()} 枚 · {formatDateTime(b.created_at)}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      className="button ghost"
-                      disabled={busy}
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            `移動した ${b.count.toLocaleString()} 枚を元のフォルダへ戻しますか？`,
-                          )
-                        ) {
-                          undoBatch.mutate(b.batch_id)
-                        }
-                      }}
-                    >
-                      元に戻す
-                    </button>
+                    <div className="row" style={{ gap: 6 }}>
+                      {b.destination_dir && (
+                        <button
+                          type="button"
+                          className="button ghost"
+                          title={b.destination_dir}
+                          onClick={() => openInExplorer(b.destination_dir!)}
+                        >
+                          フォルダを開く
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="button ghost"
+                        disabled={busy}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `移動した ${b.count.toLocaleString()} 枚を元のフォルダへ戻しますか？`,
+                            )
+                          ) {
+                            undoBatch.mutate(b.batch_id)
+                          }
+                        }}
+                      >
+                        元に戻す
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

@@ -279,8 +279,10 @@ export type AiEmbeddingStats = {
   model_name: string
   total: number
   embedded: number
+  skipped?: number
   pending: number
   excluded_ai?: number
+  excluded_videos?: number
 }
 
 export type AiMoveBatch = {
@@ -288,6 +290,7 @@ export type AiMoveBatch = {
   count: number
   created_at: number
   categories: string[]
+  destination_dir?: string
 }
 
 export type AiCapabilities = {
@@ -365,6 +368,7 @@ export type FaceScanStats = {
   files_with_faces: number
   total_faces: number
   people_count: number
+  excluded_videos?: number
 }
 
 export type PeopleCapabilities = {
@@ -429,3 +433,72 @@ export type PeopleUndoResult = {
   failed_ids: number[]
   removed_dirs: number
 }
+
+/** Phase 3: 分類後フォルダ深掘り × 時間・場所クロス分類 */
+export type ExifScanStats = {
+  total: number
+  scanned: number
+  pending: number
+  with_gps: number
+  excluded_videos?: number
+}
+
+export type CrossFolderCandidate = {
+  name: string
+  theme_label: string
+  path: string
+  file_count: number
+  sub_event_count: number
+}
+
+export type CrossFoldersResponse = {
+  folders: CrossFolderCandidate[]
+  exif_stats: ExifScanStats
+  recent_batches: AiMoveBatch[]
+}
+
+export type CrossEventAnchorItem = {
+  id: number
+  filename: string
+  path: string
+  taken_at: string
+}
+
+export type CrossEventCompanionItem = {
+  id: number
+  filename: string
+  path: string
+  source: string
+  taken_at: string
+}
+
+export type CrossEventSummary = {
+  id: string
+  suggested_name: string
+  date: string
+  start_time: string | null
+  end_time: string | null
+  lat: number | null
+  lon: number | null
+  place_name: string | null
+  anchor_count: number
+  companion_count: number
+  anchor_file_ids: number[]
+  companion_file_ids: number[]
+  companion_breakdown: Array<{ source: string; count: number }>
+  anchor_items: CrossEventAnchorItem[]
+  companion_items: CrossEventCompanionItem[]
+}
+
+export type CrossEventsPreviewResponse = {
+  target_folder: string
+  theme_name: string
+  sync_info: { synced: number; relinked: number; inserted: number }
+  exif_stats: ExifScanStats
+  anchor_total: number
+  singletons_count: number
+  uncached_gps_points: Array<[number, number]>
+  events: CrossEventSummary[]
+}
+
+export type CrossCompanionMode = 'hardlink' | 'move' | 'copy'

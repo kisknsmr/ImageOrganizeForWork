@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { api } from '../api/client'
 import { FolderDropPanel } from '../components/FolderDropPanel'
@@ -55,6 +55,7 @@ export function GalleryPage() {
   const files = useQuery({
     queryKey: ['files', page, pageSize, filter],
     queryFn: () => api.files(params),
+    placeholderData: keepPreviousData,
   })
   const totalPages = Math.max(1, Math.ceil((files.data?.total ?? 0) / pageSize))
   const folders = useQuery({

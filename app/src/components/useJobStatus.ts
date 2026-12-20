@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 import { api } from '../api/client'
 import { useToast } from './useToast'
 
-const KIND_LABELS: Record<string, string> = {
+export const KIND_LABELS: Record<string, string> = {
   scan: 'スキャン',
   analyze: '解析',
   preprocess: '振り分け',
@@ -11,10 +11,50 @@ const KIND_LABELS: Record<string, string> = {
   full_hash: '完全ハッシュ計算',
   ai_embed: 'AI 特徴解析',
   face_scan: '顔スキャン',
+  ai_move: 'フォルダ移動',
+  ai_undo: '移動の取り消し',
+  people_export: '人物フォルダ出力',
+  people_undo: '人物出力の取り消し',
+  exif_scan: '撮影日時・GPS 取得',
+  geocode: '場所名（GPS）取得',
+  cross_move: 'イベントまとめ',
+}
+
+export function getJobActiveLabel(kind?: string): string {
+  switch (kind) {
+    case 'analyze':
+      return '解析中'
+    case 'preprocess':
+      return '仕分け中'
+    case 'empty_dirs':
+      return '空フォルダ削除中'
+    case 'full_hash':
+      return '完全ハッシュ計算中'
+    case 'ai_embed':
+      return 'AI 特徴解析中'
+    case 'face_scan':
+      return '顔スキャン中'
+    case 'ai_move':
+      return 'フォルダ移動中'
+    case 'ai_undo':
+      return '元に戻しています'
+    case 'people_export':
+      return '人物フォルダ出力中'
+    case 'people_undo':
+      return '出力を取り消し中'
+    case 'exif_scan':
+      return 'EXIF 取得中'
+    case 'geocode':
+      return '場所名を取得中'
+    case 'cross_move':
+      return 'イベントまとめ中'
+    default:
+      return 'スキャン中'
+  }
 }
 
 /**
- * バックグラウンドジョブ(scan/analyze/preprocess)の状態をポーリングし、
+ * バックグラウンドジョブ(scan/analyze/preprocess/ai_move等)の状態をポーリングし、
  * running: true → false の遷移を検知して完了トーストを出す。
  * ジョブが数秒未満で終わるケース（例: 少数ファイルの振り分け）でも
  * 開始直後に一度即座に再取得することで、進捗ポーリング(2000ms間隔)の
@@ -25,7 +65,7 @@ export function useJobStatus() {
   const status = useQuery({
     queryKey: ['scanStatus'],
     queryFn: api.scanStatus,
-    refetchInterval: (query) => (query.state.data?.running ? 400 : 2000),
+    refetchInterval: (query) => (query.state.data?.running ? 350 : 2000),
   })
 
   const wasRunning = useRef(false)
@@ -45,18 +85,7 @@ export function useJobStatus() {
   }, [status.data?.running, status.data?.message, status.data?.error, status.data?.kind])
 
   const jobRunning = status.data?.running ?? false
-  const jobKindLabel =
-    status.data?.kind === 'analyze'
-      ? '解析中'
-      : status.data?.kind === 'preprocess'
-        ? '仕分け中'
-        : status.data?.kind === 'empty_dirs'
-          ? '空フォルダ削除中'
-          : status.data?.kind === 'ai_embed'
-            ? 'AI 特徴解析中'
-            : status.data?.kind === 'face_scan'
-              ? '顔スキャン中'
-              : 'スキャン中'
+  const jobKindLabel = getJobActiveLabel(status.data?.kind)
 
   return { status, jobRunning, jobKindLabel, refetchStatus: status.refetch }
 }

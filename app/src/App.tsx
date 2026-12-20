@@ -2,6 +2,7 @@ import './App.css'
 import { useEffect, useRef } from 'react'
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { BackendGate } from './components/BackendGate'
+import { JobProgressDock } from './components/JobProgressDock'
 import { Sidebar } from './components/Sidebar'
 import { ToastProvider } from './components/Toast'
 import { Topbar } from './components/Topbar'
@@ -82,6 +83,7 @@ function App() {
                 <Sidebar />
                 <ContentRegion />
               </div>
+              <JobProgressDock />
             </div>
           </TriageHistoryProvider>
         </BackendGate>

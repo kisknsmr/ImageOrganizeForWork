@@ -28,6 +28,8 @@ type FolderPickerProps = {
   countMode?: 'scan' | 'preprocess'
   /** countMode='preprocess' のときの走査モード。件数は実行時と同じ基準で数える */
   preprocessMode?: PreprocessMode
+  /** countMode='scan' のときに動画も含めてカウントするか（既定 false = 写真のみ） */
+  includeVideos?: boolean
 }
 
 /**
@@ -41,14 +43,15 @@ export function FolderPicker({
   label = 'Selected Folder',
   countMode = 'scan',
   preprocessMode = 'incremental',
+  includeVideos = false,
 }: FolderPickerProps) {
   const [checkedPath, setCheckedPath] = useState('')
   const enabled = checkedPath.trim().length > 0
 
   // フォルダ選択直後・入力確定時にファイル数を先に表示する（実際の処理はまだ行わない）
   const scanCheck = useQuery({
-    queryKey: ['scanCheck', checkedPath],
-    queryFn: () => api.scanCheck(checkedPath),
+    queryKey: ['scanCheck', checkedPath, includeVideos],
+    queryFn: () => api.scanCheck(checkedPath, includeVideos),
     enabled: enabled && countMode === 'scan',
   })
   const preprocessCheck = useQuery({

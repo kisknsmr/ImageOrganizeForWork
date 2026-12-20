@@ -29,6 +29,11 @@ class _FakeClipEngine:
         v[idx % 512] = 1.0
         return v
 
+    def encode_images(self, batch_nchw: np.ndarray) -> np.ndarray:
+        out = np.zeros((batch_nchw.shape[0], 512), dtype=np.float32)
+        out[:, 0] = 1.0
+        return out
+
     def encode_texts(self, prompts: list[str]) -> np.ndarray:
         out = []
         for p in prompts:
@@ -186,6 +191,118 @@ class TestAiCategoryService(unittest.TestCase):
         self.assertEqual(undone["restored"], 5)
         self.assertFalse(os.path.exists(os.path.join(self.root, "_AI_ゴルフ")))
         self.assertEqual(count_disk_files(self.root), 6)
+
+    def test_unreadable_and_missing_files_recorded_as_skipped_without_retry_loop(self) -> None:
+        from PIL import Image
+
+        # 正常な JPEG 1 件 + 壊れた偽 JPEG 1 件 + ディスク不在 1 件
+        ok_path = os.path.join(self.root, "valid.jpg")
+        Image.new("RGB", (64, 64), color=(120, 180, 90)).save(ok_path, format="JPEG")
+        corrupt_path = os.path.join(self.root, "corrupt.jpg")
+        with open(corrupt_path, "wb") as f:
+            f.write(b"not-a-real-jpeg-cache")
+        missing_path = os.path.join(self.root, "gone.jpg")
+
+        self.db.insert_file(ok_path, os.path.getsize(ok_path), 1700000000.0)
+        self.db.insert_file(corrupt_path, os.path.getsize(corrupt_path), 1700000000.0)
+        self.db.insert_file(missing_path, 123, 1700000000.0)
+
+        res1 = ai_category_service.run_embedding_job(
+            self.db, engine=self.engine  # type: ignore[arg-type]
+        )
+        self.assertEqual(res1["embedded"], 1)
+        self.assertEqual(res1["skipped"], 2)
+
+        stats = self.db.get_embedding_stats(ai_category_service.MODEL_ID)
+        self.assertEqual(stats["total"], 3)
+        self.assertEqual(stats["embedded"], 1)
+        self.assertEqual(stats["skipped"], 2)
+        self.assertEqual(stats["pending"], 0)
+
+        # load_embeddings_raw は dim=0 のスキップ行を除外する
+        loaded = self.db.load_embeddings_raw(ai_category_service.MODEL_ID)
+        self.assertEqual(len(loaded), 1)
+        self.assertTrue(loaded[0][1].endswith("valid.jpg"))
+
+        # 再実行してもスキップ済みを再試行しない
+        res2 = ai_category_service.run_embedding_job(
+            self.db, engine=self.engine  # type: ignore[arg-type]
+        )
+        self.assertEqual(res2["embedded"], 0)
+        self.assertEqual(res2["skipped"], 0)
+
+    def test_apply_category_plan_reports_progress_and_supports_cancel_with_undo(self) -> None:
+        ids = [self._add_file_with_vec(f"raw/golf_{i}.jpg", axis=0) for i in range(5)]
+        dest_root = os.path.join(self.tmp.name, "sorted_cancel")
+        os.makedirs(dest_root, exist_ok=True)
+
+        progress_events: list[tuple[int, int]] = []
+        status_messages: list[str] = []
+        moved_so_far = 0
+
+        def on_progress(cur: int, total: int) -> None:
+            nonlocal moved_so_far
+            moved_so_far = cur
+            progress_events.append((cur, total))
+
+        applied = ai_category_service.apply_category_plan(
+            self.db,
+            destination_root=dest_root,
+            categories=[{"name": "ゴルフ", "file_ids": ids}],
+            status_cb=status_messages.append,
+            progress_cb=on_progress,
+            should_stop=lambda: moved_so_far >= 2,
+        )
+        self.assertTrue(applied["stopped"])
+        self.assertEqual(applied["moved"], 2)
+        self.assertIsNotNone(applied["batch_id"])
+        self.assertTrue(any(cur == 2 and total == 5 for cur, total in progress_events))
+        self.assertTrue(any("中止" in msg for msg in status_messages))
+
+        # 中止した途中移動分も Undo で完全に元へ戻せる
+        undone = ai_category_service.undo_move_batch(self.db, applied["batch_id"])
+        self.assertEqual(undone["restored"], 2)
+        for i in range(5):
+            self.assertTrue(os.path.exists(os.path.join(self.root, f"raw/golf_{i}.jpg")))
+
+    def test_videos_excluded_by_default_and_optional_include_videos(self) -> None:
+        from src.services.face_service import FACE_MODEL_ID
+        from src.services.scan_analyze_service import count_disk_files, run_scan
+
+        img_path = os.path.join(self.root, "photo.jpg")
+        vid_path = os.path.join(self.root, "clip.mp4")
+        with open(img_path, "wb") as f:
+            f.write(b"fake-jpg")
+        with open(vid_path, "wb") as f:
+            f.write(b"fake-mp4")
+
+        # 既定(include_videos=False)は写真のみカウント・スキャン
+        self.assertEqual(count_disk_files(self.root), 1)
+        self.assertEqual(count_disk_files(self.root, include_videos=True), 2)
+        run_scan(self.db, self.root)
+        self.assertEqual(self.db.get_file_count(), 1)
+
+        # include_videos=True で動画も DB に入った状態でも、AI・顔スキャンの既定は写真のみ
+        run_scan(self.db, self.root, include_videos=True)
+        self.assertEqual(self.db.get_file_count(), 2)
+
+        ai_stats_default = self.db.get_embedding_stats(ai_category_service.MODEL_ID)
+        self.assertEqual(ai_stats_default["total"], 1)
+        self.assertEqual(ai_stats_default["excluded_videos"], 1)
+
+        ai_stats_with_vid = self.db.get_embedding_stats(
+            ai_category_service.MODEL_ID, include_videos=True
+        )
+        self.assertEqual(ai_stats_with_vid["total"], 2)
+        self.assertEqual(ai_stats_with_vid["excluded_videos"], 0)
+
+        face_stats_default = self.db.get_face_scan_stats(FACE_MODEL_ID)
+        self.assertEqual(face_stats_default["total"], 1)
+        self.assertEqual(face_stats_default["excluded_videos"], 1)
+
+        face_stats_with_vid = self.db.get_face_scan_stats(FACE_MODEL_ID, include_videos=True)
+        self.assertEqual(face_stats_with_vid["total"], 2)
+        self.assertEqual(face_stats_with_vid["excluded_videos"], 0)
 
 
 if __name__ == "__main__":

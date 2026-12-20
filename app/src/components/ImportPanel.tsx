@@ -11,12 +11,13 @@ import { getApiErrorMessage, useToast } from './useToast'
 export function ImportPanel() {
   const toast = useToast()
   const [rootPath, setRootPath] = useState('')
+  const [includeVideos, setIncludeVideos] = useState(false)
   const [analyzeNote, setAnalyzeNote] = useState<string | null>(null)
   const { status, jobRunning, jobKindLabel, refetchStatus } = useJobStatus()
 
   const startScan = useMutation({
     mutationFn: async () => {
-      const check = await api.scanCheck(rootPath)
+      const check = await api.scanCheck(rootPath, includeVideos)
       if (check.already_up_to_date) {
         const wantsReset = window.confirm(
           `このフォルダ（${check.total}件）は既に全て解析済みです。\n未解析の状態に戻して再解析しますか？`,
@@ -26,7 +27,7 @@ export function ImportPanel() {
           toast.info(`${check.total}件を未解析に戻しました`, 'Import')
         }
       }
-      return api.scanStart(rootPath)
+      return api.scanStart(rootPath, includeVideos)
     },
     onSuccess: () => {
       setAnalyzeNote(null)
@@ -93,7 +94,21 @@ export function ImportPanel() {
           isEmpty={false}
           loadingMessage="ジョブ状態を確認中..."
         />
-        <FolderPicker value={rootPath} onChange={setRootPath} disabled={busy} />
+        <FolderPicker
+          value={rootPath}
+          onChange={setRootPath}
+          disabled={busy}
+          includeVideos={includeVideos}
+        />
+        <label className="ai-check-item" style={{ marginTop: 4 }}>
+          <input
+            type="checkbox"
+            checked={includeVideos}
+            disabled={busy}
+            onChange={(e) => setIncludeVideos(e.target.checked)}
+          />
+          <span>動画もスキャン対象に含める（OFF＝写真のみ取り込み・高速）</span>
+        </label>
         <div className="row">
           <button
             className="button"

@@ -5,6 +5,9 @@ import type {
   AiUndoResult,
   AppSettings,
   BlurryResponse,
+  CrossCompanionMode,
+  CrossEventsPreviewResponse,
+  CrossFoldersResponse,
   DuplicatesResponse,
   EmptyDirsCheck,
   FileInfo,
@@ -64,8 +67,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   health: () => request<{ ok: boolean; version: string; stats: LibraryStats }>('/api/health'),
   stats: () => request<LibraryStats>('/api/library/stats'),
-  scanStart: (rootPath: string) =>
-    request<ScanJob>('/api/scan/start', { method: 'POST', body: JSON.stringify({ root_path: rootPath }) }),
+  scanStart: (rootPath: string, includeVideos = false) =>
+    request<ScanJob>('/api/scan/start', {
+      method: 'POST',
+      body: JSON.stringify({ root_path: rootPath, include_videos: includeVideos }),
+    }),
   scanStatus: () => request<ScanJob>('/api/scan/status'),
   /** 直前のジョブ結果の表示を消す（実行中は 409） */
   jobsReset: () => request<ScanJob>('/api/jobs/reset', { method: 'POST' }),
@@ -74,8 +80,10 @@ export const api = {
   jobsResume: () => request<ScanJob>('/api/jobs/resume', { method: 'POST' }),
   /** 実行中のジョブを中止。処理済みの分は DB に残る */
   jobsCancel: () => request<ScanJob>('/api/jobs/cancel', { method: 'POST' }),
-  scanCheck: (rootPath: string) =>
-    request<ScanCheck>(`/api/scan/check?root_path=${encodeURIComponent(rootPath)}`),
+  scanCheck: (rootPath: string, includeVideos = false) =>
+    request<ScanCheck>(
+      `/api/scan/check?root_path=${encodeURIComponent(rootPath)}&include_videos=${includeVideos ? 'true' : 'false'}`,
+    ),
   analyzeStart: () => request<{ started: boolean; message?: string; job: ScanJob }>('/api/analyze/start', { method: 'POST' }),
   analyzeReset: (rootPath: string) =>
     request<{ reset: number }>('/api/analyze/reset', { method: 'POST', body: JSON.stringify({ root_path: rootPath }) }),
@@ -132,6 +140,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ path }),
     }),
+  openFolder: (path: string) =>
+    request<{ ok: boolean; path: string }>('/api/folders/open', {
+      method: 'POST',
+      body: JSON.stringify({ path }),
+    }),
   triageNext: (afterId = 0) => request<{ item: FileItem | null }>(`/api/triage/next?after_id=${afterId}`),
   /** triage_status で絞り込んだファイル一覧（Discard 済みの回収などに使う） */
   filesByTriage: (triageStatus: 'keep' | 'discard' | 'skip', page = 1, limit = 200) =>
@@ -165,10 +178,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ destination_root: destinationRoot, groups }),
     }),
-  aiCapabilities: () => request<AiCapabilities>('/api/ai/capabilities'),
-  aiEmbedStart: () =>
+  aiCapabilities: (includeVideos = false) =>
+    request<AiCapabilities>(`/api/ai/capabilities?include_videos=${includeVideos ? 'true' : 'false'}`),
+  aiEmbedStart: (includeVideos = false) =>
     request<{ started: boolean; pending?: number; message?: string; job: ScanJob }>(
-      '/api/ai/embed/start',
+      `/api/ai/embed/start?include_videos=${includeVideos ? 'true' : 'false'}`,
       { method: 'POST' },
     ),
   aiEmbedReset: () => request<{ ok: boolean; cleared: number }>('/api/ai/embed/reset', { method: 'POST' }),
@@ -177,6 +191,7 @@ export const api = {
     minCategoryCount?: number
     includeUnknownClusters?: boolean
     onlyUnsorted?: boolean
+    includeVideos?: boolean
     maxPreviewItems?: number
   } = {}) => {
     const p = new URLSearchParams()
@@ -185,6 +200,7 @@ export const api = {
     if (opts.includeUnknownClusters != null)
       p.set('include_unknown_clusters', opts.includeUnknownClusters ? 'true' : 'false')
     if (opts.onlyUnsorted != null) p.set('only_unsorted', opts.onlyUnsorted ? 'true' : 'false')
+    if (opts.includeVideos != null) p.set('include_videos', opts.includeVideos ? 'true' : 'false')
     if (opts.maxPreviewItems != null) p.set('max_preview_items', String(opts.maxPreviewItems))
     return request<AiDiscoverResponse>(`/api/ai/categories/discover?${p.toString()}`)
   },
@@ -205,14 +221,30 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ destination_root: destinationRoot, categories }),
     }),
+  aiApplyCategoriesStart: (
+    destinationRoot: string,
+    categories: Array<{ name: string; file_ids: number[] }>,
+  ) =>
+    request<{ started: boolean; total: number; job: ScanJob }>('/api/ai/categories/apply/start', {
+      method: 'POST',
+      body: JSON.stringify({ destination_root: destinationRoot, categories }),
+    }),
   aiUndoMoveBatch: (batchId: string) =>
     request<AiUndoResult>(`/api/ai/moves/${encodeURIComponent(batchId)}/undo`, {
       method: 'POST',
     }),
-  peopleCapabilities: () => request<PeopleCapabilities>('/api/people/capabilities'),
-  peopleScanStart: (similarityThreshold = 0.42, minFaces = 2) =>
+  aiUndoMoveBatchStart: (batchId: string) =>
+    request<{ started: boolean; job: ScanJob }>(
+      `/api/ai/moves/${encodeURIComponent(batchId)}/undo/start`,
+      { method: 'POST' },
+    ),
+  peopleCapabilities: (includeVideos = false) =>
+    request<PeopleCapabilities>(
+      `/api/people/capabilities?include_videos=${includeVideos ? 'true' : 'false'}`,
+    ),
+  peopleScanStart: (similarityThreshold = 0.42, minFaces = 2, includeVideos = false) =>
     request<{ started: boolean; pending?: number; message?: string; job: ScanJob }>(
-      `/api/people/scan/start?similarity_threshold=${similarityThreshold}&min_faces=${minFaces}`,
+      `/api/people/scan/start?similarity_threshold=${similarityThreshold}&min_faces=${minFaces}&include_videos=${includeVideos ? 'true' : 'false'}`,
       { method: 'POST' },
     ),
   peopleCluster: (similarityThreshold: number, minFaces: number) =>
@@ -226,8 +258,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ similarity_threshold: similarityThreshold, min_faces: minFaces }),
     }),
-  peopleList: (includeIgnored = false) =>
-    request<PeopleListResponse>(`/api/people?include_ignored=${includeIgnored ? 'true' : 'false'}`),
+  peopleList: (includeIgnored = false, includeVideos = false) =>
+    request<PeopleListResponse>(
+      `/api/people?include_ignored=${includeIgnored ? 'true' : 'false'}&include_videos=${includeVideos ? 'true' : 'false'}`,
+    ),
   personRename: (personId: number, name: string) =>
     request<{ ok: boolean; id: number; name: string }>(`/api/people/${personId}/rename`, {
       method: 'POST',
@@ -252,9 +286,72 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ destination_root: destinationRoot, mode, people }),
     }),
+  peopleExportStart: (
+    destinationRoot: string,
+    mode: PeopleExportMode,
+    people: Array<{ name: string; file_ids: number[] }>,
+  ) =>
+    request<{ started: boolean; total: number; job: ScanJob }>('/api/people/export/start', {
+      method: 'POST',
+      body: JSON.stringify({ destination_root: destinationRoot, mode, people }),
+    }),
   peopleUndoExport: (batchId: string) =>
     request<PeopleUndoResult>(`/api/people/export/${encodeURIComponent(batchId)}/undo`, {
       method: 'POST',
+    }),
+  peopleUndoExportStart: (batchId: string) =>
+    request<{ started: boolean; job: ScanJob }>(
+      `/api/people/export/${encodeURIComponent(batchId)}/undo/start`,
+      { method: 'POST' },
+    ),
+  crossFolders: (includeVideos = false) =>
+    request<CrossFoldersResponse>(
+      `/api/cross-events/folders?include_videos=${includeVideos ? 'true' : 'false'}`,
+    ),
+  crossExifStart: (includeVideos = false) =>
+    request<{ started: boolean; pending?: number; message?: string; job: ScanJob }>(
+      `/api/cross-events/exif/start?include_videos=${includeVideos ? 'true' : 'false'}`,
+      { method: 'POST' },
+    ),
+  crossEventsPreview: (opts: {
+    targetFolder: string
+    gapHours?: number
+    windowHours?: number
+    maxDistanceKm?: number
+    minAnchorCount?: number
+    pullFromAiFolders?: boolean
+    includeVideos?: boolean
+    maxPreviewItems?: number
+  }) => {
+    const p = new URLSearchParams()
+    p.set('target_folder', opts.targetFolder)
+    if (opts.gapHours != null) p.set('gap_hours', String(opts.gapHours))
+    if (opts.windowHours != null) p.set('window_hours', String(opts.windowHours))
+    if (opts.maxDistanceKm != null) p.set('max_distance_km', String(opts.maxDistanceKm))
+    if (opts.minAnchorCount != null) p.set('min_anchor_count', String(opts.minAnchorCount))
+    if (opts.pullFromAiFolders != null)
+      p.set('pull_from_ai_folders', opts.pullFromAiFolders ? 'true' : 'false')
+    if (opts.includeVideos != null) p.set('include_videos', opts.includeVideos ? 'true' : 'false')
+    if (opts.maxPreviewItems != null) p.set('max_preview_items', String(opts.maxPreviewItems))
+    return request<CrossEventsPreviewResponse>(`/api/cross-events/preview?${p.toString()}`)
+  },
+  crossGeocodeStart: (points: Array<[number, number]>) =>
+    request<{ started: boolean; count: number; job: ScanJob }>('/api/cross-events/geocode/start', {
+      method: 'POST',
+      body: JSON.stringify({ points }),
+    }),
+  crossEventsApplyStart: (
+    targetFolder: string,
+    companionMode: CrossCompanionMode,
+    events: Array<{ name: string; anchor_file_ids: number[]; companion_file_ids: number[] }>,
+  ) =>
+    request<{ started: boolean; total: number; job: ScanJob }>('/api/cross-events/apply/start', {
+      method: 'POST',
+      body: JSON.stringify({
+        target_folder: targetFolder,
+        companion_mode: companionMode,
+        events,
+      }),
     }),
   faceAvatarUrl: (faceId: number, size = 192) => `${API_BASE}/api/faces/${faceId}/avatar?size=${size}`,
   previewUrl: (id: number) => `${API_BASE}/api/files/${id}/preview`,
