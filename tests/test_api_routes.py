@@ -132,6 +132,17 @@ def _api_routes():
 class TestApiRoutes(unittest.TestCase):
     """窓口の一覧と、各 URL がどの窓口に届くかを分割前と比べる"""
 
+    def test_route_listing_still_works(self):
+        """
+        _flat_routes() は FastAPI の非公開の仕組み（include_router の中身）に頼っている。
+        窓口が1件も見つからなければ、FastAPI の更新でその仕組みが変わった合図。
+        """
+        self.assertGreater(
+            len(_api_routes()), 0,
+            "API 窓口が1件も見つかりません。FastAPI の更新で include_router の内部が変わった"
+            "可能性があります。期待値を緩めず、_flat_routes() を新しい仕組みに合わせて直してください。",
+        )
+
     def test_route_table_unchanged(self):
         self.assertEqual(len(EXPECTED_ROUTES), 75)
         actual = {(method, route.path) for route in _api_routes() for method in route.methods}

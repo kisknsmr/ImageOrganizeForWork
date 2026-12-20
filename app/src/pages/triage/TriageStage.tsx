@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import { QueryState } from '../../components/QueryState'
-import { type TriageAction } from '../../components/triageHistoryStore'
+import type { TriageAction } from '../../components/triageHistoryStore'
 import type { TriageVM } from './useTriage'
 
 const ACTION_LABEL: Record<TriageAction, string> = {

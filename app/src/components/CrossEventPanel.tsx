@@ -1,5 +1,4 @@
-import type { CrossEventPanelProps } from './cross-event/useCrossEvent'
-import { useCrossEvent } from './cross-event/useCrossEvent'
+import { type CrossEventPanelProps, useCrossEvent } from './cross-event/useCrossEvent'
 import { FolderStep } from './cross-event/FolderStep'
 import { ParamsStep } from './cross-event/ParamsStep'
 import { EventCardsStep } from './cross-event/EventCardsStep'

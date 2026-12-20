@@ -170,7 +170,7 @@ ImageOrganizeForWork/
 
 | 機能 | 画面（`app/src/`） | API 窓口（`src/api/routes/`） | 処理（`src/services/`） | DB（`src/database/`） |
 |---|---|---|---|---|
-| 取込・スキャン・解析 | `pages/HomePage.tsx`・`components/ImportPanel.tsx` | `library.py` | `scan_analyze_service/` | `file_registry.py` |
+| 取込・スキャン・解析 | `pages/HomePage.tsx`・`components/ImportPanel.tsx` | `library.py` | `scan_analyze_service/` | `file_registry.py`（登録）・`cleanup.py`（解析結果）・`settings.py`（サムネイル） |
 | 取込前の振り分け | `pages/PreprocessPage.tsx` | `preprocess.py` | `preprocess_service.py` | — |
 | トリアージ | `pages/TriagePage.tsx`・`pages/triage/` | `files.py` | — | `triage.py` |
 | ギャラリー・移動・ゴミ箱 | `pages/GalleryPage.tsx` | `files.py`・`folders.py` | — | `file_queries.py`・`file_ops.py` |
