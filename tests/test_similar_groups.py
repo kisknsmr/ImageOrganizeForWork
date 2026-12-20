@@ -36,13 +36,15 @@ class TestSimilarGroups(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.mkdtemp()
         self.db = DatabaseManager(os.path.join(self.temp_dir, "t.db"))
-        import src.api_server as srv
+        import src.api.state as state
+        from src.api.routes import cleanup as srv
         self.srv = srv
-        self._orig_db = srv.db
-        srv.db = self.db
+        self.state = state
+        self._orig_db = state.db
+        state.db = self.db
 
     def tearDown(self):
-        self.srv.db = self._orig_db
+        self.state.db = self._orig_db
         self.db.close()
         shutil.rmtree(self.temp_dir, ignore_errors=True)
 

@@ -7,16 +7,21 @@ EXPECTED_ROUTES は分割前（57b6826）のコードから記録したもの。
 """
 import os
 import re
+import shutil
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 try:
     from fastapi.routing import APIRoute
+    from fastapi.testclient import TestClient
     from starlette.routing import Match
 
+    from src.api import state
     from src.api_server import app
+    from src.database import DatabaseManager
     DEPS_AVAILABLE = True
     IMPORT_ERROR = ""
 except ImportError as exc:  # fastapi / httpx / cv2 が無い環境
@@ -103,8 +108,24 @@ EXPECTED_ROUTES = [
 ]
 
 
+def _flat_routes():
+    """
+    include_router でまとめた窓口も、実際に照合される順に1列に並べる。
+
+    FastAPI 0.16x 以降は include_router の中身を _IncludedRouter として登録し、
+    リクエストはその中を登録順に先頭から照合する（effective_route_contexts の順）。
+    """
+    for route in app.router.routes:
+        contexts = getattr(route, "effective_route_contexts", None)
+        if callable(contexts):
+            for context in contexts():
+                yield getattr(context, "original_route", context)
+        else:
+            yield route
+
+
 def _api_routes():
-    return [r for r in app.routes if isinstance(r, APIRoute) and r.path.startswith("/api/")]
+    return [r for r in _flat_routes() if isinstance(r, APIRoute) and r.path.startswith("/api/")]
 
 
 @unittest.skipUnless(DEPS_AVAILABLE, f"api deps not installed: {IMPORT_ERROR}")
@@ -122,12 +143,33 @@ class TestApiRoutes(unittest.TestCase):
             url = re.sub(r"\{[^}]+\}", "1", path)
             scope = {"type": "http", "path": url, "method": method}
             matched = next(
-                (route for route in app.router.routes if route.matches(scope)[0] == Match.FULL),
+                (route for route in _flat_routes() if route.matches(scope)[0] == Match.FULL),
                 None,
             )
             with self.subTest(method=method, path=path):
                 self.assertIsNotNone(matched, f"{method} {url} がどの窓口にも届かない")
                 self.assertEqual(matched.path, path)
+
+
+@unittest.skipUnless(DEPS_AVAILABLE, f"api deps not installed: {IMPORT_ERROR}")
+class TestSettingsVersion(unittest.TestCase):
+    """設定の窓口が、アプリの版番号を返すこと（窓口を別ファイルに移しても app を参照できること）"""
+
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp()
+        self._original_db = state.db
+        state.db = DatabaseManager(os.path.join(self.temp_dir, "t.db"))
+        self.client = TestClient(app)
+
+    def tearDown(self):
+        state.db.close()
+        state.db = self._original_db
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+
+    def test_settings_reports_app_version(self):
+        res = self.client.get("/api/settings")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["version"], app.version)
 
 
 if __name__ == "__main__":

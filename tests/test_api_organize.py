@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 try:
     from fastapi.testclient import TestClient
     from src import api_server
+    from src.api import state
     from src.database import DatabaseManager
     DEPS_AVAILABLE = True
     IMPORT_ERROR = ""
@@ -34,13 +35,13 @@ class TestOrganizeApi(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.mkdtemp()
         self.test_db_path = os.path.join(self.temp_dir, "test_photos.db")
-        self._original_db = api_server.db
-        api_server.db = DatabaseManager(self.test_db_path)
+        self._original_db = state.db
+        state.db = DatabaseManager(self.test_db_path)
         self.client = TestClient(api_server.app)
 
     def tearDown(self):
-        api_server.db.close()
-        api_server.db = self._original_db
+        state.db.close()
+        state.db = self._original_db
         if os.path.exists(self.temp_dir):
             shutil.rmtree(self.temp_dir)
 
@@ -48,8 +49,8 @@ class TestOrganizeApi(unittest.TestCase):
         path = os.path.join(self.temp_dir, name)
         with open(path, "w") as fp:
             fp.write("x")
-        api_server.db.insert_file(path, 100, mtime)
-        return api_server.db.get_file_id_by_path(path)
+        state.db.insert_file(path, 100, mtime)
+        return state.db.get_file_id_by_path(path)
 
     def test_capabilities(self):
         res = self.client.get("/api/organize/capabilities")

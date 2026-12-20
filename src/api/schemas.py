@@ -1,0 +1,138 @@
+"""画面から届くデータの形（リクエストの Pydantic モデル）。"""
+from __future__ import annotations
+
+from typing import Literal, Optional
+
+from pydantic import BaseModel, Field
+
+TRIAGE_ACTIONS = {"keep", "discard", "skip"}
+
+
+class ScanStartRequest(BaseModel):
+    root_path: str = Field(..., min_length=1)
+    include_videos: bool = False
+
+
+class OpenFolderRequest(BaseModel):
+    path: str = Field(..., min_length=1)
+
+
+class PreprocessStartRequest(BaseModel):
+    """振り分けの開始。mode=full はカテゴリフォルダの中も見直す。"""
+    root_path: str = Field(..., min_length=1)
+    mode: Literal["incremental", "full"] = "incremental"
+
+
+class EmptyDirsRemoveRequest(BaseModel):
+    """空フォルダの削除。連なった空フォルダは階層数に関係なくまとめて消える。"""
+    root_path: str = Field(..., min_length=1)
+
+
+class LibraryClearRequest(BaseModel):
+    """読み込み記録の消去。current = 現在のライブラリのみ / all = 全記録。"""
+    scope: Literal["current", "all"] = "current"
+    root_path: Optional[str] = None
+
+
+class TriageRequest(BaseModel):
+    action: Optional[Literal["keep", "discard", "skip"]] = None
+
+
+class BatchTriageItem(BaseModel):
+    id: int
+    action: Optional[Literal["keep", "discard", "skip"]] = None
+
+
+class BatchTriageRequest(BaseModel):
+    items: list[BatchTriageItem]
+
+
+class BatchTrashRequest(BaseModel):
+    file_ids: list[int]
+
+
+class MoveFileRequest(BaseModel):
+    destination_folder: str = Field(..., min_length=1)
+
+
+class BatchMoveRequest(BaseModel):
+    file_ids: list[int]
+    destination_folder: str = Field(..., min_length=1)
+
+
+class CreateFolderRequest(BaseModel):
+    path: str = Field(..., min_length=1)
+
+
+class SettingsUpdateRequest(BaseModel):
+    trash_folder: Optional[str] = None
+
+
+class OrganizeApplyGroup(BaseModel):
+    name: str = Field(..., min_length=1)
+    file_ids: list[int] = Field(..., min_length=1)
+
+
+class OrganizeApplyRequest(BaseModel):
+    destination_root: str = Field(..., min_length=1)
+    groups: list[OrganizeApplyGroup] = Field(..., min_length=1)
+
+
+class CustomConceptRequest(BaseModel):
+    name: str = Field(..., min_length=1)
+    prompt: Optional[str] = None
+
+
+class AiCategoryApplyItem(BaseModel):
+    name: str = Field(..., min_length=1)
+    file_ids: list[int] = Field(..., min_length=1)
+
+
+class AiCategoryApplyRequest(BaseModel):
+    destination_root: str = Field(..., min_length=1)
+    categories: list[AiCategoryApplyItem] = Field(..., min_length=1)
+
+
+class FaceClusterRequest(BaseModel):
+    similarity_threshold: float = Field(0.42, ge=0.25, le=0.75)
+    min_faces: int = Field(2, ge=1, le=50)
+
+
+class PersonRenameRequest(BaseModel):
+    name: str = Field(..., min_length=1)
+
+
+class PersonIgnoreRequest(BaseModel):
+    ignored: bool = True
+
+
+class PeopleMergeRequest(BaseModel):
+    target_person_id: int
+    source_person_ids: list[int] = Field(..., min_length=1)
+
+
+class PeopleExportItem(BaseModel):
+    name: str = Field(..., min_length=1)
+    file_ids: list[int] = Field(..., min_length=1)
+
+
+class PeopleExportRequest(BaseModel):
+    destination_root: str = Field(..., min_length=1)
+    mode: Literal["hardlink", "copy", "move"] = "hardlink"
+    people: list[PeopleExportItem] = Field(..., min_length=1)
+
+
+class CrossGeocodeRequest(BaseModel):
+    points: list[list[float]] = Field(..., min_length=1)
+
+
+class CrossEventApplyItem(BaseModel):
+    name: str = Field(..., min_length=1)
+    anchor_file_ids: list[int] = Field(default_factory=list)
+    companion_file_ids: list[int] = Field(default_factory=list)
+
+
+class CrossEventApplyRequest(BaseModel):
+    target_folder: str = Field(..., min_length=1)
+    companion_mode: Literal["hardlink", "move", "copy"] = "hardlink"
+    events: list[CrossEventApplyItem] = Field(..., min_length=1)
