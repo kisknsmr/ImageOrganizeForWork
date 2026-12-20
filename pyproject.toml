@@ -37,6 +37,7 @@ packages = [
     "src.api.routes",
     "src.database",
     "src.services",
+    "src.services.ai_category_service",
     "src.services.scan_analyze_service",
 ]
 
