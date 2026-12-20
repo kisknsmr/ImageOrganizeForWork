@@ -11,3 +11,10 @@ export function formatTimestamp(seconds: number): string {
   if (!seconds) return '-'
   return new Date(seconds * 1000).toLocaleString()
 }
+
+/** Unix 秒を「月/日 時:分」にする（移動履歴などの短い表示用） */
+export function formatDateTime(ts: number): string {
+  const d = new Date(ts * 1000)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}

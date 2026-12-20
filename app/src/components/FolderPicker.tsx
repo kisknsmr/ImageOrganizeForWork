@@ -2,9 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api } from '../api/client'
 import type { PreprocessMode } from '../types'
-
-// Tauri 環境かどうかを判定
-const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+import { isTauri } from '../utils/env'
 
 async function pickFolderDialog(): Promise<string | null> {
   if (!isTauri) return null

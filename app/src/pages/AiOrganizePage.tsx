@@ -8,15 +8,9 @@ import { Spinner } from '../components/Spinner'
 import { useJobStatus } from '../components/useJobStatus'
 import { getApiErrorMessage, useToast } from '../components/useToast'
 import type { AiDiscoveredCategory, OrganizeGroup } from '../types'
-
-const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
-
-async function pickFolderDialog(): Promise<string | null> {
-  if (!isTauri) return null
-  const { open } = await import('@tauri-apps/plugin-dialog')
-  const selected = await open({ directory: true, multiple: false })
-  return typeof selected === 'string' ? selected : null
-}
+import { isTauri } from '../utils/env'
+import { pickFolderDialog } from '../utils/folderDialog'
+import { formatDateTime } from '../utils/format'
 
 type OrganizeTab = 'ai' | 'cross' | 'time'
 
@@ -31,12 +25,6 @@ function formatRange(group: OrganizeGroup): string {
   const start = group.start_time.slice(0, 10)
   const end = group.end_time?.slice(0, 10) ?? start
   return start === end ? start : `${start} 〜 ${end}`
-}
-
-function formatDateTime(ts: number): string {
-  const d = new Date(ts * 1000)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
 export function AiOrganizePage() {

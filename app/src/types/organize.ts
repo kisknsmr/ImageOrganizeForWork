@@ -1,0 +1,32 @@
+// 画面とサーバーの間でやり取りするデータの形: スマート整理（日時イベントまとめ）
+import type { FileItem } from './library'
+
+export type OrganizeGroup = {
+  id: string
+  suggested_name: string
+  start_time: string | null
+  end_time: string | null
+  count: number
+  file_ids: number[]
+  items: FileItem[]
+}
+
+export type OrganizePreview = {
+  gap_hours: number
+  min_group_size: number
+  groups: OrganizeGroup[]
+}
+
+export type OrganizeCapabilities = {
+  time: boolean
+  content: boolean
+  hybrid: boolean
+  ai_dependencies_installed: boolean
+}
+
+export type OrganizeApplyResult = {
+  ok: boolean
+  moved: number
+  failed_ids: number[]
+  folders: Array<{ name: string; path: string; moved: number; failed_ids: number[]; error?: string }>
+}

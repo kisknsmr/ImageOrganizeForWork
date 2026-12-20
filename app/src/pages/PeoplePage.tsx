@@ -7,21 +7,9 @@ import { Spinner } from '../components/Spinner'
 import { useJobStatus } from '../components/useJobStatus'
 import { getApiErrorMessage, useToast } from '../components/useToast'
 import type { PeopleExportMode, PersonSummary } from '../types'
-
-const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
-
-async function pickFolderDialog(): Promise<string | null> {
-  if (!isTauri) return null
-  const { open } = await import('@tauri-apps/plugin-dialog')
-  const selected = await open({ directory: true, multiple: false })
-  return typeof selected === 'string' ? selected : null
-}
-
-function formatDateTime(ts: number): string {
-  const d = new Date(ts * 1000)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
+import { isTauri } from '../utils/env'
+import { pickFolderDialog } from '../utils/folderDialog'
+import { formatDateTime } from '../utils/format'
 
 export function PeoplePage() {
   const toast = useToast()
