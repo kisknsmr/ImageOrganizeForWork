@@ -31,7 +31,14 @@ dev = [
 ]
 
 [tool.setuptools]
-packages = ["src", "src.api", "src.api.routes", "src.database", "src.services"]
+packages = [
+    "src",
+    "src.api",
+    "src.api.routes",
+    "src.database",
+    "src.services",
+    "src.services.scan_analyze_service",
+]
 
 [tool.ruff]
 line-length = 120

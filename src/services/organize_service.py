@@ -14,14 +14,13 @@ import importlib.util
 import logging
 import os
 import re
-from typing import Callable, Optional
+from typing import Optional
 
 from src.event_grouper import EventGrouper
 from src.database import DatabaseManager
+from src.services.callbacks import StatusCallback
 
 logger = logging.getLogger(__name__)
-
-StatusCallback = Callable[[str], None]
 
 # Windows で使えない文字 + パス区切りをフォルダ名から除去する
 _INVALID_FOLDER_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')

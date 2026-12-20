@@ -11,16 +11,13 @@ import logging
 import os
 import shutil
 import time
-from typing import Callable, Optional
+from typing import Optional
 
 from src.config import config
+from src.services.callbacks import ProgressCallback, StatusCallback, StopCallback
 from src.utils import format_eta, is_ai_sorted_dirname
 
 logger = logging.getLogger(__name__)
-
-StatusCallback = Callable[[str], None]
-ProgressCallback = Callable[[int, int], None]
-StopCallback = Callable[[], bool]
 
 PICTURES_DIR = "01 Pictures"
 MOVIES_DIR = "02 Movies"
