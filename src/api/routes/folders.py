@@ -97,7 +97,7 @@ def get_settings(request: Request) -> dict:
 
 
 @router.post("/api/settings")
-def update_settings(payload: SettingsUpdateRequest) -> dict:
+def update_settings(payload: SettingsUpdateRequest, request: Request) -> dict:
     if payload.trash_folder is not None:
         folder = os.path.normpath(payload.trash_folder.strip())
         if not folder or folder in (".", ".."):
@@ -107,4 +107,4 @@ def update_settings(payload: SettingsUpdateRequest) -> dict:
         except OSError as exc:
             raise HTTPException(status_code=400, detail=f"failed to create trash folder: {exc}") from exc
         state.db.set_trash_folder(folder)
-    return get_settings()
+    return get_settings(request)

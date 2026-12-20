@@ -172,5 +172,62 @@ class TestSettingsVersion(unittest.TestCase):
         self.assertEqual(res.json()["version"], app.version)
 
 
+#: 空の DB でも安全に呼べる窓口（DB とフォルダを読むだけ。AI モデルの読み込みやネット接続をしないもの）。
+#: True の窓口には root_path（一時フォルダ）を付けて呼ぶ。
+SMOKE_GET = [
+    ("/api/health", False), ("/api/library/stats", False), ("/api/scan/status", False),
+    ("/api/scan/check", True), ("/api/preprocess/check", True), ("/api/preprocess/empty-dirs", True),
+    ("/api/files", False), ("/api/files/1", False), ("/api/files/1/info", False),
+    ("/api/files/1/thumbnail", False), ("/api/files/1/preview", False),
+    ("/api/files/1/permanent-delete-check", False), ("/api/folders", False), ("/api/settings", False),
+    ("/api/triage/next", False), ("/api/duplicates", False), ("/api/blurry", False), ("/api/tiny", False),
+    ("/api/similar", False), ("/api/similar/1/best", False), ("/api/organize/capabilities", False),
+    ("/api/organize/preview", False), ("/api/ai/concepts", False), ("/api/ai/moves/history", False),
+    ("/api/cross-events/folders", False), ("/api/faces/1/avatar", False), ("/api/people", False),
+]
+
+
+@unittest.skipUnless(DEPS_AVAILABLE, f"api deps not installed: {IMPORT_ERROR}")
+class TestApiSmoke(unittest.TestCase):
+    """
+    空の一時 DB で安全な窓口を一通り呼び、サーバーエラー（5xx）にならないこと。
+
+    窓口をファイルに分けたとき、別ファイルの関数の呼び方（引数の数・名前）を
+    間違えると、その窓口を使ったときだけ 500 になる。それを見つけるための網。
+    """
+
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp()
+        self._original_db = state.db
+        state.db = DatabaseManager(os.path.join(self.temp_dir, "t.db"))
+        self.client = TestClient(app, raise_server_exceptions=False)
+
+    def tearDown(self):
+        state.db.close()
+        state.db = self._original_db
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+
+    def test_safe_get_endpoints_do_not_fail(self):
+        for path, needs_root in SMOKE_GET:
+            params = {"root_path": self.temp_dir} if needs_root else None
+            with self.subTest(path=path):
+                res = self.client.get(path, params=params)
+                self.assertLess(res.status_code, 500, res.text[:300])
+
+    def test_settings_update_returns_settings(self):
+        """設定画面の「保存」: ゴミ箱フォルダを保存すると、保存後の設定がそのまま返る"""
+        trash = os.path.join(self.temp_dir, "trash")
+        res = self.client.post("/api/settings", json={"trash_folder": trash})
+        self.assertEqual(res.status_code, 200, res.text[:300])
+        body = res.json()
+        self.assertEqual(body["trash_folder"], os.path.normpath(trash))
+        self.assertEqual(body["version"], app.version)
+
+    def test_settings_update_without_change_returns_settings(self):
+        res = self.client.post("/api/settings", json={})
+        self.assertEqual(res.status_code, 200, res.text[:300])
+        self.assertEqual(res.json()["version"], app.version)
+
+
 if __name__ == "__main__":
     unittest.main()
