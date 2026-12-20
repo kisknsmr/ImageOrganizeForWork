@@ -38,6 +38,7 @@ packages = [
     "src.database",
     "src.services",
     "src.services.ai_category_service",
+    "src.services.face_service",
     "src.services.scan_analyze_service",
 ]
 
