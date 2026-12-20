@@ -1,0 +1,182 @@
+"""DatabaseManager の部品: AI の画像特徴ベクトル（埋め込み）の保存と読み出し。"""
+import logging
+import sqlite3
+import time
+from typing import List, Optional, Tuple
+
+from src.config import config
+from src.utils import is_in_ai_folder, path_under_root
+
+from .base import DatabaseBase
+
+logger = logging.getLogger(__name__)
+
+
+class EmbeddingsMixin(DatabaseBase):
+    """AI の画像特徴ベクトル（埋め込み）の保存と読み出し"""
+
+    # ------------------------------------------------------------------
+    # AI Embeddings（自動カテゴリー発見・分類用）
+    # ------------------------------------------------------------------
+    def save_embeddings_batch(self, rows: List[Tuple[int, str, int, bytes]]) -> int:
+        """(file_id, model_name, dim, vector_bytes) のバッチを保存する。"""
+        if not rows:
+            return 0
+        now_ts = time.time()
+        payload = [(fid, model, dim, vec, now_ts) for fid, model, dim, vec in rows]
+        with self.lock:
+            try:
+                self.conn.executemany(
+                    """INSERT OR REPLACE INTO file_embeddings
+                       (file_id, model_name, dim, vector, updated_at)
+                       VALUES (?, ?, ?, ?, ?)""",
+                    payload,
+                )
+                self.conn.commit()
+                return len(payload)
+            except sqlite3.Error as e:
+                logger.error(f"save_embeddings_batch error: {e}")
+                return 0
+
+    def get_files_needing_embedding(
+        self,
+        model_name: str,
+        limit: int = 256,
+        after_id: int = 0,
+        include_videos: bool = False,
+    ) -> List[Tuple[int, str, str]]:
+        """指定モデルの埋め込みが未計算のファイル (id, path, extension) を返す（既定は画像のみ）。"""
+        root_path = self.get_setting("root_path")
+        with self.lock:
+            try:
+                rows = self.conn.execute(
+                    """SELECT f.id, f.path, f.extension
+                       FROM files f
+                       LEFT JOIN file_embeddings e
+                         ON f.id = e.file_id AND e.model_name = ?
+                       WHERE f.status != 'trash'
+                         AND f.id > ?
+                         AND e.file_id IS NULL
+                       ORDER BY f.id ASC""",
+                    (model_name, after_id),
+                ).fetchall()
+                result: List[Tuple[int, str, str]] = []
+                for fid, path, ext in rows:
+                    if root_path and not path_under_root(path, root_path):
+                        continue
+                    if is_in_ai_folder(path, config.AI_FOLDER_PREFIX):
+                        continue
+                    if not include_videos and self._is_video_entry(path, ext):
+                        continue
+                    result.append((fid, path, ext or ""))
+                    if len(result) >= limit:
+                        break
+                return result
+            except sqlite3.Error as e:
+                logger.error(f"get_files_needing_embedding error: {e}")
+                return []
+
+    def get_embedding_stats(self, model_name: str, include_videos: bool = False) -> dict:
+        """現在のライブラリに対する AI 埋め込み進捗を返す（既定は画像のみ・動画除外）。"""
+        root_path = self.get_setting("root_path")
+        with self.lock:
+            try:
+                rows = self.conn.execute(
+                    """SELECT f.path, f.extension, e.file_id, e.dim
+                       FROM files f
+                       LEFT JOIN file_embeddings e
+                         ON f.id = e.file_id AND e.model_name = ?
+                       WHERE f.status != 'trash'""",
+                    (model_name,),
+                ).fetchall()
+                total = 0
+                embedded = 0
+                skipped = 0
+                excluded_ai = 0
+                excluded_videos = 0
+                for path, ext, eid, dim in rows:
+                    if root_path and not path_under_root(path, root_path):
+                        continue
+                    if is_in_ai_folder(path, config.AI_FOLDER_PREFIX):
+                        excluded_ai += 1
+                        continue
+                    if not include_videos and self._is_video_entry(path, ext):
+                        excluded_videos += 1
+                        continue
+                    total += 1
+                    if eid is not None:
+                        if (dim or 0) > 0:
+                            embedded += 1
+                        else:
+                            skipped += 1
+                return {
+                    "model_name": model_name,
+                    "total": total,
+                    "embedded": embedded,
+                    "skipped": skipped,
+                    "pending": max(0, total - embedded - skipped),
+                    "excluded_ai": excluded_ai,
+                    "excluded_videos": excluded_videos,
+                }
+            except sqlite3.Error as e:
+                logger.error(f"get_embedding_stats error: {e}")
+                return {
+                    "model_name": model_name,
+                    "total": 0,
+                    "embedded": 0,
+                    "skipped": 0,
+                    "pending": 0,
+                    "excluded_ai": 0,
+                    "excluded_videos": 0,
+                }
+
+    def load_embeddings_raw(
+        self,
+        model_name: str,
+        only_unsorted: bool = False,
+        include_videos: bool = False,
+    ) -> List[Tuple[int, str, str, str, float, int, str, bytes]]:
+        """埋め込み済みファイル (id, path, filename, extension, mtime, size, status, vector) を返す。"""
+        root_path = self.get_setting("root_path")
+        with self.lock:
+            try:
+                rows = self.conn.execute(
+                    """SELECT f.id, f.path, f.filename, f.extension, f.mtime, f.size, f.status, e.vector
+                       FROM files f
+                       INNER JOIN file_embeddings e
+                         ON f.id = e.file_id AND e.model_name = ?
+                       WHERE f.status != 'trash'
+                         AND e.dim > 0
+                       ORDER BY f.id ASC""",
+                    (model_name,),
+                ).fetchall()
+                result = []
+                for row in rows:
+                    path = row[1]
+                    if root_path and not path_under_root(path, root_path):
+                        continue
+                    if is_in_ai_folder(path, config.AI_FOLDER_PREFIX):
+                        continue
+                    if not include_videos and self._is_video_entry(path, row[3]):
+                        continue
+                    if only_unsorted and row[6] == "sorted":
+                        continue
+                    result.append(row)
+                return result
+            except sqlite3.Error as e:
+                logger.error(f"load_embeddings_raw error: {e}")
+                return []
+
+    def clear_embeddings(self, model_name: Optional[str] = None) -> int:
+        """保存済みの埋め込みをクリアする。"""
+        with self.lock:
+            try:
+                if model_name:
+                    cur = self.conn.execute("DELETE FROM file_embeddings WHERE model_name = ?", (model_name,))
+                else:
+                    cur = self.conn.execute("DELETE FROM file_embeddings")
+                self.conn.commit()
+                return cur.rowcount
+            except sqlite3.Error as e:
+                logger.error(f"clear_embeddings error: {e}")
+                return 0

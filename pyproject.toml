@@ -31,7 +31,7 @@ dev = [
 ]
 
 [tool.setuptools]
-packages = ["src", "src.services"]
+packages = ["src", "src.database", "src.services"]
 
 [tool.ruff]
 line-length = 120
