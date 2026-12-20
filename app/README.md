@@ -59,9 +59,12 @@ npx eslint src     # リント
 app/
 ├── src/
 │   ├── api/client.ts      # FastAPI クライアント（全エンドポイントのラッパー）
+│   ├── App.css            # 見た目の目次（styles/ を番号順に読み込む）
+│   ├── styles/            # 見た目の設定（01〜16。番号順に効く）
 │   ├── components/        # Sidebar / Toast / QueryState など共通部品
 │   ├── hooks/             # useViewMode / useDraggableFiles
-│   ├── pages/             # 各画面（上表参照）
-│   └── types.ts           # API レスポンスの型定義
+│   ├── pages/             # 各画面（上表参照）。大きい画面は本体 + 係 + 部品のフォルダを持つ
+│   ├── types/             # API レスポンスの型定義（機能ごとのファイル）
+│   └── utils/             # 小さな共通処理（Tauri 判定・フォルダ選択・日時表示）
 └── src-tauri/             # Tauri シェル（バックエンドのサイドカー起動を含む）
 ```

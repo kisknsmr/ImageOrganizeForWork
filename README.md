@@ -142,17 +142,47 @@ ImageOrganizeForWork/
 ├── requirements.txt        # コア依存のみ
 ├── app/                     # Tauri + React 製デスクトップアプリ
 │   ├── src-tauri/           # Rust シェル（Python バックエンドの起動・停止）
-│   └── src/                 # React UI（pages / components / hooks）
+│   └── src/
+│       ├── App.css          # 見た目の目次（styles/ を番号順に読み込むだけ）
+│       ├── styles/          # 見た目の設定（01〜16。CSS は順番で効くので番号順を崩さない）
+│       ├── pages/           # 画面。大きい画面は「本体 + 係（use〜.ts）+ 部品」のフォルダを持つ
+│       ├── components/      # 共通の部品
+│       ├── hooks/           # 共通の係（表示モード・ドラッグなど）
+│       ├── api/client.ts    # API 窓口の呼び出し
+│       ├── types/           # 画面とサーバーの間のデータの形（機能ごとのファイル）
+│       └── utils/           # 小さな共通処理（Tauri 判定・フォルダ選択・日時表示）
 ├── src/
-│   ├── api_server.py        # FastAPI バックエンド
+│   ├── api_server.py        # FastAPI の入口（Tauri はこの名前で起動する）
+│   ├── api/                 # API 窓口（routes/ に機能ごと、state.py に共有の DB とジョブ係）
+│   ├── database/            # SQLite の操作（機能ごとの部品を manager.py で1つに合体）
+│   ├── services/            # スキャン・解析・AI・人物・クロス分類などの処理
 │   ├── config.py
-│   ├── database.py
 │   ├── event_grouper.py     # イベントベースのグルーピング（Qt 非依存）
 │   ├── image_formats.py
-│   ├── utils.py
-│   └── services/             # スキャン・解析・重複・整理などのサービス層
-└── tests/                   # unittest（python tests/run_tests.py）
+│   └── utils.py
+├── tests/                   # unittest（python tests/run_tests.py）
+└── docs/refactoring/        # ファイル分割の設計書・手順書
 ```
+
+### どこに何があるか（機能 → 担当ファイル）
+
+直したい機能の担当ファイルを、すぐ見つけるための表です。
+
+| 機能 | 画面（`app/src/`） | API 窓口（`src/api/routes/`） | 処理（`src/services/`） | DB（`src/database/`） |
+|---|---|---|---|---|
+| 取込・スキャン・解析 | `pages/HomePage.tsx`・`components/ImportPanel.tsx` | `library.py` | `scan_analyze_service/` | `file_registry.py` |
+| 取込前の振り分け | `pages/PreprocessPage.tsx` | `preprocess.py` | `preprocess_service.py` | — |
+| トリアージ | `pages/TriagePage.tsx`・`pages/triage/` | `files.py` | — | `triage.py` |
+| ギャラリー・移動・ゴミ箱 | `pages/GalleryPage.tsx` | `files.py`・`folders.py` | — | `file_queries.py`・`file_ops.py` |
+| 重複・ピンボケ・極小・類似 | `pages/DuplicatesPage.tsx` ほか | `cleanup.py` | `duplicate_service.py` | `cleanup.py` |
+| AI 自動カテゴリー | `pages/AiOrganizePage.tsx`・`pages/ai-organize/` | `ai.py` | `ai_category_service/` | `embeddings.py`・`categories.py`・`move_history.py` |
+| 日時イベントまとめ | `pages/ai-organize/TimeGroupsTab.tsx` | `organize.py` | `organize_service.py` | — |
+| クロス分類 | `components/CrossEventPanel.tsx`・`components/cross-event/` | `cross_events.py` | `cross_event_service/` | `exif_geo.py` |
+| 人物（顔） | `pages/PeoplePage.tsx`・`pages/people/` | `people.py` | `face_service/` | `faces.py`・`people.py` |
+| 設定 | `pages/SettingsPage.tsx` | `folders.py` | — | `settings.py` |
+| ジョブの進捗・中止 | `components/JobProgressDock.tsx`・`components/JobControls.tsx` | `jobs.py` | — | — |
+
+> 補足: 大きいファイルを機能ごとに分けた経緯と約束ごとは、`docs/refactoring/` の設計書にあります。
 
 ## テスト
 
