@@ -85,6 +85,7 @@ def cross_events_preview(
     max_distance_km: float = Query(5.0, ge=0.5, le=100.0),
     min_anchor_count: int = Query(2, ge=1, le=50),
     pull_from_ai_folders: bool = True,
+    pull_source: str = Query("all"),
     include_videos: bool = False,
     max_preview_items: int = Query(8, ge=1, le=30),
 ) -> dict:
@@ -99,6 +100,7 @@ def cross_events_preview(
         max_distance_km=max_distance_km,
         min_anchor_count=min_anchor_count,
         pull_from_ai_folders=pull_from_ai_folders,
+        pull_source=pull_source,
         include_videos=include_videos,
         max_preview_items=max_preview_items,
     )

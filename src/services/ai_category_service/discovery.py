@@ -32,11 +32,18 @@ def _build_concept_specs(db: DatabaseManager) -> list[ConceptSpec]:
     specs: list[ConceptSpec] = list(DEFAULT_CONCEPT_CATALOG)
     existing_names = {s.name for s in specs}
 
+    prefix = config.AI_FOLDER_PREFIX
     for custom in db.get_custom_categories_with_prompts():
-        name = custom["name"].strip()
-        if not name:
+        raw_name = custom["name"].strip()
+        if not raw_name:
             continue
         custom_prompt = custom.get("prompt")
+        # 過去バグで移動先フォルダ名（_AI_...）がプロンプト無しで自動記録された残骸は除外する
+        if prefix and raw_name.startswith(prefix) and not custom_prompt:
+            continue
+        name = raw_name[len(prefix):].strip() if (prefix and raw_name.startswith(prefix)) else raw_name
+        if not name:
+            continue
         prompts = (
             (custom_prompt, f"a photo of {custom_prompt}")
             if custom_prompt

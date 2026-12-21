@@ -67,27 +67,34 @@ def run_scan(
             emit_status(f"フォルダ走査中... 発見 {len(disk_files)} 件")
             last_walk_emit = now
 
-    db_files = set(os.path.normpath(p) for p in db.get_all_files())
-    new_files = list(disk_files - db_files)
-    missing_candidates = db_files - disk_files
-    missing_files = [path for path in missing_candidates if path_under_root(path, root)]
+    # Windows のパス大文字小文字ゆらぎで誤って削除→再登録されないよう normcase で差分比較する
+    disk_by_key = {os.path.normcase(p): p for p in disk_files}
+    db_by_key = {os.path.normcase(os.path.normpath(p)): os.path.normpath(p) for p in db.get_all_files()}
+
+    new_files = [disk_by_key[k] for k in (disk_by_key.keys() - db_by_key.keys())]
+    missing_keys = db_by_key.keys() - disk_by_key.keys()
+    missing_files = [db_by_key[k] for k in missing_keys if path_under_root(db_by_key[k], root)]
+    removed = len(missing_files)
     if missing_files:
-        emit_status(f"削除同期: {len(missing_files)} 件の古い情報を削除中...")
+        emit_status(f"削除同期: {removed:,} 件の古い情報を削除中...")
         db.remove_files(set(missing_files))
 
     total = len(new_files)
     if total == 0:
-        emit_status("最新の状態です")
+        if removed > 0:
+            emit_status(f"完了: 新規 0 件 / 削除同期 {removed:,} 件（全 {len(disk_files):,} 件）")
+        else:
+            emit_status(f"最新の状態です（新規写真なし · 全 {len(disk_files):,} 件）")
         db.set_setting("root_path", root)
         emit_percent(100)
-        return {"stopped": False, "registered": 0}
+        return {"stopped": False, "registered": 0, "removed": removed, "total": len(disk_files)}
 
-    emit_status(f"新規 {total} 件を登録中...")
+    emit_status(f"新規 {total:,} 件を取り込み中...")
     started_at = time.time()
     registered = 0
     for idx, path in enumerate(new_files, 1):
         if stopper():
-            return {"stopped": True, "registered": registered}
+            return {"stopped": True, "registered": registered, "removed": removed, "total": len(disk_files)}
         try:
             st = os.stat(path)
             inserted = db.insert_file(path, st.st_size, os.path.getmtime(path))
@@ -100,14 +107,15 @@ def run_scan(
                 emit_percent(percent)
                 elapsed = time.time() - started_at
                 remain = (total - idx) / (idx / elapsed) if idx and elapsed > 0 else 0
-                emit_status(f"登録中: {idx}/{total} 残り{format_eta(remain)}")
+                emit_status(f"新規登録中: {idx:,}/{total:,} 残り{format_eta(remain)}")
         except Exception as exc:
             logger.error("run_scan failed for path %s: %s", path, exc, exc_info=True)
 
     db.set_setting("root_path", root)
-    emit_status("完了")
+    removed_note = f" · 削除同期 {removed:,} 件" if removed > 0 else ""
+    emit_status(f"完了: 新規 {registered:,} 件を追加しました（全 {len(disk_files):,} 件{removed_note}）")
     emit_percent(100)
-    return {"stopped": False, "registered": registered}
+    return {"stopped": False, "registered": registered, "removed": removed, "total": len(disk_files)}
 
 
 def count_disk_files(root_path: str, include_videos: bool = False) -> int:

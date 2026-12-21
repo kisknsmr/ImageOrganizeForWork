@@ -87,6 +87,10 @@ EXPECTED_ROUTES = [
     ('GET', '/api/ai/moves/history'),
     ('POST', '/api/ai/moves/{batch_id}/undo'),
     ('POST', '/api/ai/moves/{batch_id}/undo/start'),
+    ('GET', '/api/ai/review/folders'),
+    ('GET', '/api/ai/review/files'),
+    ('POST', '/api/ai/review/cancel-files'),
+    ('POST', '/api/ai/review/cancel-folder'),
     ('GET', '/api/people/capabilities'),
     ('POST', '/api/people/scan/start'),
     ('POST', '/api/people/cluster'),
@@ -144,7 +148,7 @@ class TestApiRoutes(unittest.TestCase):
         )
 
     def test_route_table_unchanged(self):
-        self.assertEqual(len(EXPECTED_ROUTES), 75)
+        self.assertEqual(len(EXPECTED_ROUTES), 79)
         actual = {(method, route.path) for route in _api_routes() for method in route.methods}
         self.assertEqual(actual, set(EXPECTED_ROUTES))
 
@@ -194,6 +198,7 @@ SMOKE_GET = [
     ("/api/triage/next", False), ("/api/duplicates", False), ("/api/blurry", False), ("/api/tiny", False),
     ("/api/similar", False), ("/api/similar/1/best", False), ("/api/organize/capabilities", False),
     ("/api/organize/preview", False), ("/api/ai/concepts", False), ("/api/ai/moves/history", False),
+    ("/api/ai/review/folders", False),
     ("/api/cross-events/folders", False), ("/api/faces/1/avatar", False), ("/api/people", False),
 ]
 
@@ -238,6 +243,30 @@ class TestApiSmoke(unittest.TestCase):
         res = self.client.post("/api/settings", json={})
         self.assertEqual(res.status_code, 200, res.text[:300])
         self.assertEqual(res.json()["version"], app.version)
+
+    def test_file_info_returns_exif_camera_and_dimensions(self):
+        """ファイル詳細 API が寸法に加えて EXIF（カメラ・撮影日時・露出）を返すこと"""
+        from PIL import Image
+
+        img_path = os.path.join(self.temp_dir, "shot.jpg")
+        img = Image.new("RGB", (640, 480), color=(80, 120, 90))
+        exif = img.getexif()
+        exif[271] = "Sony"
+        exif[272] = "ILCE-7M4"
+        exif[306] = "2025:05:03 09:30:00"
+        img.save(img_path, format="JPEG", exif=exif.tobytes())
+
+        state.db.insert_file(img_path, os.path.getsize(img_path), 1746250000.0)
+        fid = state.db.get_file_id_by_path(img_path)
+
+        res = self.client.get(f"/api/files/{fid}/info")
+        self.assertEqual(res.status_code, 200, res.text[:300])
+        body = res.json()
+        self.assertTrue(body["exists"])
+        self.assertEqual(body["width"], 640)
+        self.assertEqual(body["height"], 480)
+        self.assertEqual(body["camera"], "Sony ILCE-7M4")
+        self.assertIsNotNone(body["taken_at"])
 
 
 if __name__ == "__main__":

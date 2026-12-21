@@ -1,4 +1,5 @@
 import { JobControls } from '../../components/JobControls'
+import { LibraryTargetBar } from '../../components/LibraryTargetBar'
 import { Spinner } from '../../components/Spinner'
 import type { AiOrganizeVM } from './useAiOrganize'
 
@@ -22,6 +23,11 @@ export function EmbedStep({ vm }: { vm: AiOrganizeVM }) {
   } = vm
   return (
     <>
+      <LibraryTargetBar
+        label="分類対象フォルダ"
+        includeVideos={includeVideos}
+        disabled={busy}
+      />
       <article className="card ai-embed-card">
         <div className="ai-embed-top">
           <div className="ai-embed-info">

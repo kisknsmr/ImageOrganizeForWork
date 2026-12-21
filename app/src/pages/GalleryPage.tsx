@@ -121,78 +121,100 @@ export function GalleryPage() {
 
   return (
     <section className="page wide">
-      <div className="toolbar">
-        <div className="toolbar-group gallery-filter-bar">
-          <input
-            type="search"
-            className="input gallery-search-input"
-            placeholder="ファイル名・フォルダで絞り込み..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            aria-label="ファイル名やフォルダで絞り込み"
-          />
-          <div className="filter-chips" role="group" aria-label="判定ステータスで絞り込み">
-            {FILTER_CHIPS.map((chip) => (
-              <button
-                key={chip.id}
-                type="button"
-                className={`fchip ${filter === chip.id ? 'active' : ''}`}
-                onClick={() => {
-                  setFilter(chip.id)
-                  setPage(1)
-                }}
-              >
-                {chip.dot && <span className={`status-bead ${chip.dot}`} aria-hidden="true" />}
-                {chip.label}
-              </button>
-            ))}
+      <div className="toolbar toolbar-stacked">
+        {/* 上段: 検索・ステータス絞り込み ＋ 表示切替 */}
+        <div className="toolbar-band">
+          <div className="toolbar-group gallery-filter-bar">
+            <input
+              type="search"
+              className="input gallery-search-input"
+              placeholder="ファイル名・フォルダで絞り込み..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="ファイル名やフォルダで絞り込み"
+            />
+            <div className="filter-chips" role="group" aria-label="判定ステータスで絞り込み">
+              {FILTER_CHIPS.map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  className={`fchip ${filter === chip.id ? 'active' : ''}`}
+                  onClick={() => {
+                    setFilter(chip.id)
+                    setPage(1)
+                  }}
+                >
+                  {chip.dot && <span className={`status-bead ${chip.dot}`} aria-hidden="true" />}
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="toolbar-group">
+            <ViewControls
+              mode={view.mode}
+              size={view.size}
+              sizeMin={view.sizeMin}
+              sizeMax={view.sizeMax}
+              onModeChange={view.setMode}
+              onSizeChange={view.setSize}
+            />
           </div>
         </div>
-        <div className="toolbar-group">
-          <span className="muted" style={{ fontSize: 12 }}>
-            {(files.data?.total ?? 0).toLocaleString()} 件 · Page {page}/{totalPages}
-          </span>
-          {selectedIds.length > 0 && (
-            <span className="status-chip">選択 {selectedIds.length}</span>
-          )}
-          <ViewControls
-            mode={view.mode}
-            size={view.size}
-            sizeMin={view.sizeMin}
-            sizeMax={view.sizeMax}
-            onModeChange={view.setMode}
-            onSizeChange={view.setSize}
-          />
-          <PageSizeSelect
-            value={pageSizeSetting}
-            resolved={fitPageSize}
-            onChange={(size) => {
-              setPageSize(size)
-              setPage(1)
-            }}
-          />
-          <button
-            className={`button ${showFolderPanel ? '' : 'secondary'}`}
-            type="button"
-            onClick={() => setShowFolderPanel((v) => !v)}
-            title="フォルダパネルでドラッグ＆ドロップ移動"
-          >
-            {showFolderPanel ? 'パネルを隠す' : 'フォルダパネル'}
-          </button>
-          <button
-            className="button secondary"
-            disabled={page <= 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-          >
-            Prev
-          </button>
-          <button
-            className="button secondary"
-            disabled={page >= totalPages}
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-          >
-            Next
-          </button>
+
+        {/* 下段: 件数・選択状態・移動パネル・ページ送り */}
+        <div className="toolbar-band">
+          <div className="toolbar-group">
+            <span className="muted" style={{ fontSize: '0.84rem', fontVariantNumeric: 'tabular-nums' }}>
+              全 <b>{(files.data?.total ?? 0).toLocaleString()}</b> 件 · {page} / {totalPages} ページ
+            </span>
+            {selectedIds.length > 0 && (
+              <>
+                <span className="status-chip">選択中 {selectedIds.length} 件</span>
+                <button
+                  type="button"
+                  className="button ghost"
+                  onClick={() => setSelectedIds([])}
+                >
+                  選択解除
+                </button>
+              </>
+            )}
+          </div>
+
+          <div className="toolbar-group">
+            <PageSizeSelect
+              value={pageSizeSetting}
+              resolved={fitPageSize}
+              onChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
+            <button
+              className={`button ${showFolderPanel ? '' : 'secondary'}`}
+              type="button"
+              onClick={() => setShowFolderPanel((v) => !v)}
+              title="フォルダパネルでドラッグ＆ドロップ移動"
+            >
+              {showFolderPanel ? '移動パネルを隠す' : 'フォルダ移動パネル'}
+            </button>
+            <button
+              className="button secondary"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              前へ
+            </button>
+            <button
+              className="button secondary"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            >
+              次へ
+            </button>
+          </div>
         </div>
       </div>
 

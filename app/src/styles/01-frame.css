@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------------------
- * 1. app frame / topbar / navigation drawer
+ * 1. app frame / topbar / workspace context bar
  * ------------------------------------------------------------------- */
 
 .app-frame {
@@ -23,47 +23,98 @@
   overflow: hidden;
 }
 
+.app-shell.with-inspector {
+  grid-template-columns: var(--nav-drawer-width) minmax(0, 1fr) auto;
+}
+
+.inspector-dock-wrap {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  min-height: 0;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.inspector-dock {
+  width: var(--side-pane-width, clamp(360px, 29vw, 540px));
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-2);
+  border-left: 1px solid var(--line-soft);
+  overflow: hidden;
+}
+
+@media (min-width: 2560px) {
+  .inspector-dock {
+    width: var(--side-pane-width, clamp(460px, 28vw, 640px));
+  }
+}
+
+@media (max-width: 1120px) {
+  .app-shell.with-inspector {
+    grid-template-columns: var(--nav-rail-width) minmax(0, 1fr);
+  }
+
+  .inspector-dock-wrap {
+    position: fixed;
+    top: var(--topbar-height);
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    box-shadow: -8px 0 28px rgba(0, 0, 0, 0.52);
+  }
+
+  .inspector-dock {
+    width: min(440px, calc(100vw - var(--nav-rail-width)));
+  }
+}
+
 :where(a, button, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid rgba(232, 163, 61, 0.65);
   outline-offset: 2px;
 }
 
-:where(.nav-link, .mode-btn, .view-tab, .sub-tab):focus-visible {
+:where(.nav-link, .wb-btn, .sub-tab):focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 1.5px rgba(232, 163, 61, 0.55);
 }
 
 .brand-icon-img {
   display: block;
-  border-radius: 8px;
+  border-radius: 7px;
   object-fit: cover;
   box-shadow: var(--md-elevation-1);
 }
 
-/* --- topbar（3列グリッドで中央切替を厳密に中央配置・右端見切れ防止）--- */
+/* --- topbar: [左ブランド(サイドバー幅揃え)] [中央ワークスペースバー(1fr)] [右ステータス(固定)] --- */
 
 .topbar {
-  flex: 0 0 auto;
+  flex: 0 0 var(--topbar-height);
+  height: var(--topbar-height);
   width: 100%;
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: var(--nav-drawer-width) minmax(0, 1fr) auto;
   align-items: center;
-  gap: 16px;
-  min-height: var(--topbar-height);
-  padding: 8px 20px 8px 16px;
+  gap: 12px;
+  padding-right: 16px;
   background: var(--bg-2);
   border-bottom: 1px solid var(--line);
 }
 
 .topbar-brand {
-  justify-self: start;
   display: flex;
   align-items: center;
   gap: 10px;
+  height: 100%;
+  padding: 0 14px;
   text-decoration: none;
   color: inherit;
   min-width: 0;
+  border-right: 1px solid var(--line);
 }
 
 .topbar-brand-icon {
@@ -75,12 +126,12 @@
 .topbar-brand-text {
   display: flex;
   flex-direction: column;
-  line-height: 1.15;
+  line-height: 1.1;
   min-width: 0;
 }
 
 .topbar-brand-name {
-  font-size: 16px;
+  font-size: 1.05rem;
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--ink);
@@ -93,7 +144,7 @@
 }
 
 .topbar-brand-sub {
-  font-size: 10px;
+  font-size: 0.65rem;
   font-weight: 600;
   letter-spacing: 0.14em;
   color: var(--ink-3);
@@ -101,87 +152,164 @@
   white-space: nowrap;
 }
 
-/* --- M3 セグメント型 2モード切替（「分ける」／「整理する」）----------- */
+/* --- 常時表示の対象フォルダ・ワークスペースバー（中央軸揃え・固定高さ）--- */
 
-.mode-switch {
+.workspace-bar {
   justify-self: center;
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
-  border-radius: var(--md-shape-full);
+  gap: 8px;
+  height: var(--control-height);
+  max-width: min(100%, var(--page-max-narrow));
+  width: 100%;
+  min-width: 0;
+  padding: 0 6px 0 10px;
+  border-radius: var(--md-shape-sm);
   background: var(--sunken);
   border: 1px solid var(--line-soft);
 }
 
-.mode-btn {
+.workspace-bar.unset {
+  border-color: rgba(232, 163, 61, 0.55);
+  background: color-mix(in srgb, var(--sunken) 88%, var(--amber) 12%);
+}
+
+.workspace-bar-path-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+  text-decoration: none;
+  color: var(--ink);
+}
+
+.workspace-bar-tag {
+  flex-shrink: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 7px;
+  border-radius: var(--md-shape-xs);
+  background: var(--raised);
+  color: var(--ink-2);
+}
+
+.workspace-bar.unset .workspace-bar-tag {
+  background: var(--md-error-container);
+  color: var(--md-on-error-container);
+}
+
+.workspace-bar-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workspace-bar.unset .workspace-bar-path {
+  font-family: var(--font-sans);
+  color: var(--amber-hi);
+  font-weight: 500;
+}
+
+.workspace-bar-count {
+  flex-shrink: 0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 8px;
+  border-radius: var(--md-shape-full);
+  background: var(--md-tertiary-container);
+  color: var(--md-on-tertiary-container);
+  white-space: nowrap;
+}
+
+.workspace-bar-actions {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  height: 34px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: var(--md-shape-full);
-  background: transparent;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.wb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: calc(var(--control-height) - 10px);
+  padding: 0 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--md-shape-xs);
+  background: var(--panel);
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: 0.78rem;
   font-weight: 600;
-  letter-spacing: 0.02em;
-  text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
   transition:
-    color var(--md-duration-short) var(--md-ease-standard),
-    background-color var(--md-duration-short) var(--md-ease-standard);
+    background-color var(--md-duration-short) ease,
+    color var(--md-duration-short) ease,
+    border-color var(--md-duration-short) ease;
 }
 
-.mode-btn:not(.active):hover {
+.wb-btn:not(:disabled):hover {
+  background: var(--raised-hi);
   color: var(--ink);
-  background: rgba(255, 240, 215, 0.05);
+  border-color: var(--line-strong);
 }
 
-.mode-btn.active {
+.wb-btn.primary {
   background: var(--amber);
   color: var(--md-on-primary);
-  box-shadow: var(--md-elevation-1);
+  border-color: transparent;
 }
 
-.mode-btn-cnt {
-  font-size: 11px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  padding: 1px 7px;
-  border-radius: var(--md-shape-full);
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--amber-hi);
-}
-
-.mode-btn.active .mode-btn-cnt {
-  background: rgba(31, 20, 4, 0.16);
+.wb-btn.primary:not(:disabled):hover {
+  background: var(--amber-hi);
   color: var(--md-on-primary);
 }
+
+.wb-btn.danger:not(:disabled):hover {
+  background: var(--md-error-container);
+  color: var(--md-on-error-container);
+  border-color: rgba(227, 116, 103, 0.4);
+}
+
+.wb-btn:disabled {
+  opacity: 0.36;
+  cursor: not-allowed;
+}
+
+/* --- 右ステータス（幅固定でブレない）--- */
 
 .topbar-status {
   justify-self: end;
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 14px;
-  min-width: 0;
-  font-size: 12px;
+  min-width: 112px;
+  font-size: 0.8rem;
   color: var(--ink-2);
   white-space: nowrap;
-  overflow: hidden;
+  font-variant-numeric: tabular-nums;
 }
 
 .api-led {
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--md-shape-full);
+  background: var(--sunken);
+  border: 1px solid var(--line);
   font-weight: 500;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .api-led i {
@@ -193,18 +321,11 @@
   flex-shrink: 0;
 }
 
+.api-led.busy {
+  border-color: rgba(232, 163, 61, 0.38);
+  color: var(--amber-hi);
+}
+
 .api-led.busy i {
   background: var(--amber);
-}
-
-.topbar-pace {
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-3);
-  flex-shrink: 0;
-}
-
-.topbar-pace b {
-  font-weight: 600;
-  color: var(--ink);
-  margin: 0 2px;
 }

@@ -30,6 +30,7 @@ export type ScanCheck = {
   root_path: string
   valid: boolean
   disk_count: number
+  new_on_disk?: number
   total: number
   analyzed: number
   unprocessed: number
@@ -84,17 +85,49 @@ export type LibraryClearResult = {
   scope: LibraryClearScope
 }
 
-/** GET /api/files/{id}/info — プレビューペイン用のファイル詳細 */
+/** どの画面のサムネイルからも右プレビューペインへ渡せる共通ターゲット */
+export type PreviewTarget = {
+  id: number
+  path: string
+  filename: string
+  extension?: string
+  size?: number
+  mtime?: number
+  content_type?: string | null
+  triage_status?: 'keep' | 'discard' | 'skip' | null
+  blur_score?: number | null
+  quality_score?: number | null
+  /** AI カテゴリー名・人物名・イベント名などの補足コンテキスト */
+  contextLabel?: string
+  /** スコアや引き寄せ元などのバッジ文字列 */
+  contextBadge?: string
+}
+
+/** GET /api/files/{id}/info — プレビューペイン用のファイル詳細（EXIF・カメラ・GPS 含む） */
 export type FileInfo = {
   id: number
   path: string
   filename: string
   extension: string
   content_type: string
+  parent_folder?: string
+  triage_status?: 'keep' | 'discard' | 'skip' | null
+  blur_score?: number | null
+  quality_score?: number | null
   /** ディスク上に実在するか。false ならサイズ・寸法は当てにならない */
   exists: boolean
   size: number
   mtime: number
   width: number | null
   height: number | null
+  taken_at?: number | null
+  camera?: string | null
+  lens?: string | null
+  focal_length?: string | null
+  aperture?: string | null
+  shutter_speed?: string | null
+  iso?: number | null
+  lat?: number | null
+  lon?: number | null
+  place_name?: string | null
 }

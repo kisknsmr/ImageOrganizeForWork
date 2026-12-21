@@ -5,10 +5,13 @@ import os
 
 from fastapi import APIRouter, HTTPException, Query
 
-from ...services import ai_category_service
+from ...config import config
+from ...services import ai_category_service, ai_review_service
 from .. import state
 from ..schemas import (
     AiCategoryApplyRequest,
+    AiReviewCancelFilesRequest,
+    AiReviewCancelFolderRequest,
     CustomConceptRequest,
 )
 
@@ -134,6 +137,9 @@ def ai_concepts_list() -> dict:
 @router.post("/api/ai/concepts")
 def ai_concepts_add(payload: CustomConceptRequest) -> dict:
     name = payload.name.strip()
+    prefix = config.AI_FOLDER_PREFIX
+    if prefix and name.startswith(prefix):
+        name = name[len(prefix):].strip()
     if not name:
         raise HTTPException(status_code=400, detail="カテゴリー名を入力してください")
     ok = state.db.upsert_custom_category(name, payload.prompt)
@@ -201,3 +207,66 @@ def ai_moves_undo(batch_id: str) -> dict:
 def ai_moves_undo_start(batch_id: str) -> dict:
     state.start_job("ai_undo", _run_ai_undo, batch_id)
     return {"started": True, "job": state.jobs.snapshot()}
+
+
+# ----------------------------------------------------------------------
+# 分類確認ビュー（カテゴリー別の中身確認・個別キャンセル・単一カテゴリー戻し）
+# ----------------------------------------------------------------------
+@router.get("/api/ai/review/folders")
+def ai_review_folders(include_videos: bool = False) -> dict:
+    folders = ai_review_service.list_sorted_folders(state.db, include_videos=include_videos)
+    return {
+        "folders": folders,
+        "root_path": state.db.get_setting("root_path"),
+    }
+
+
+@router.get("/api/ai/review/files")
+def ai_review_files(
+    folder_path: str = Query(..., min_length=1),
+    page: int = Query(1, ge=1),
+    limit: int = Query(80, ge=1, le=500),
+    search: str = Query(""),
+    include_videos: bool = False,
+) -> dict:
+    try:
+        return ai_review_service.list_folder_files(
+            state.db,
+            folder_path,
+            page=page,
+            limit=limit,
+            search=search,
+            include_videos=include_videos,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/api/ai/review/cancel-files")
+def ai_review_cancel_files(payload: AiReviewCancelFilesRequest) -> dict:
+    if state.jobs.snapshot()["running"]:
+        raise HTTPException(status_code=409, detail="ジョブ実行中は分類キャンセルできません")
+    result = ai_review_service.cancel_file_classifications(
+        state.db,
+        payload.file_ids,
+        fallback_folder=payload.fallback_folder,
+        use_root_fallback=payload.use_root_fallback,
+    )
+    return {"ok": True, **result}
+
+
+@router.post("/api/ai/review/cancel-folder")
+def ai_review_cancel_folder(payload: AiReviewCancelFolderRequest) -> dict:
+    if state.jobs.snapshot()["running"]:
+        raise HTTPException(status_code=409, detail="ジョブ実行中は分類キャンセルできません")
+    try:
+        result = ai_review_service.cancel_folder_classification(
+            state.db,
+            payload.folder_path,
+            fallback_folder=payload.fallback_folder,
+            use_root_fallback=payload.use_root_fallback,
+            include_videos=payload.include_videos,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True, **result}

@@ -1,18 +1,19 @@
 /* ---------------------------------------------------------------------
- * 5. inputs（M3 Outlined Field）
+ * 5. inputs（M3 Outlined Field — 統一高さ・横幅の自然伸長）
  * ------------------------------------------------------------------- */
 
 .input {
   width: 100%;
-  min-height: 38px;
-  padding: 8px 12px;
+  min-width: 0;
+  height: var(--control-height);
+  padding: 0 12px;
   border: 1px solid var(--line-strong);
   border-radius: var(--md-shape-sm);
   background: var(--bg-2);
   color: var(--ink);
   font-family: inherit;
-  font-size: 13.5px;
-  line-height: 20px;
+  font-size: 0.9rem;
+  line-height: 1.3;
   transition: border-color var(--md-duration-short) ease;
 }
 
@@ -21,7 +22,7 @@
 }
 
 .input:hover:not(:disabled) {
-  border-color: rgba(255, 232, 198, 0.3);
+  border-color: rgba(255, 232, 198, 0.32);
 }
 
 .input:focus {
@@ -38,21 +39,19 @@
 select.input {
   max-width: 100%;
   appearance: none;
-  padding-right: 32px;
+  padding-right: 30px;
   background-image:
     linear-gradient(45deg, transparent 50%, var(--ink-2) 50%),
     linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
-  background-position: right 16px center, right 10px center;
+  background-position: right 15px center, right 9px center;
   background-size: 6px 6px, 6px 6px;
   background-repeat: no-repeat;
 }
 
 .row > .input,
 .toolbar-group > .input {
-  width: auto;
-  flex: 1 1 240px;
-  min-width: 200px;
-  max-width: 520px;
+  flex: 1 1 220px;
+  min-width: 180px;
 }
 
 select.input option {
@@ -63,15 +62,16 @@ select.input option {
 input[type='checkbox'],
 input[type='radio'] {
   accent-color: var(--amber);
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
   cursor: pointer;
 }
 
 .label {
-  font-size: 12px;
+  font-size: 0.82rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   color: var(--ink-2);
 }
 
@@ -85,6 +85,6 @@ input[type='radio'] {
 
 .mono {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 0.82rem;
   overflow-wrap: anywhere;
 }

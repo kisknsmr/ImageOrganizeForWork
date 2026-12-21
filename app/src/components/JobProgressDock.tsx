@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
 import { JobControls } from './JobControls'
 import { Spinner } from './Spinner'
@@ -32,6 +32,7 @@ const CONTROLLABLE_KINDS = new Set([
 ])
 
 const STICKY_DONE_KINDS = new Set([
+  'scan',
   'ai_move',
   'ai_undo',
   'people_export',
@@ -46,6 +47,7 @@ const STICKY_DONE_KINDS = new Set([
  */
 export function JobProgressDock() {
   const toast = useToast()
+  const queryClient = useQueryClient()
   const status = useQuery({
     queryKey: ['scanStatus'],
     queryFn: api.scanStatus,
@@ -54,12 +56,28 @@ export function JobProgressDock() {
 
   const [mountedAtSec] = useState(() => Date.now() / 1000)
   const [dismissedAt, setDismissedAt] = useState<number | null>(null)
+  const wasRunning = useRef(false)
 
   const job = status.data
   const running = job?.running ?? false
   const paused = job?.paused ?? false
   const finishedAt = job?.finished_at ?? null
   const kind = job?.kind
+
+  // 任意のジョブ完了時に全体統計・AI/人物・ギャラリーを最新化する
+  useEffect(() => {
+    if (wasRunning.current && !running) {
+      queryClient.invalidateQueries({ queryKey: ['stats'] })
+      queryClient.invalidateQueries({ queryKey: ['ai-capabilities'] })
+      queryClient.invalidateQueries({ queryKey: ['ai-discover'] })
+      queryClient.invalidateQueries({ queryKey: ['people-capabilities'] })
+      queryClient.invalidateQueries({ queryKey: ['people-list'] })
+      queryClient.invalidateQueries({ queryKey: ['cross-folders'] })
+      queryClient.invalidateQueries({ queryKey: ['files'] })
+      queryClient.invalidateQueries({ queryKey: ['folders'] })
+    }
+    wasRunning.current = running
+  }, [running, queryClient])
 
   const showDoneBanner =
     !running &&

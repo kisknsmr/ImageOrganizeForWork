@@ -1,11 +1,11 @@
 /*
- * PhotoSortX — Darkroom Material Design 3 tokens.
+ * PhotoSortX — Darkroom Material Design 3 tokens & Resolution Scale.
  *
- * 暗室カラー（ウォームオブシディアン＋アンバー）を Material Design 3 の
- * フラットな面階層（Tonal Elevation）と繊細な奥行き（柔らかい影＋ヘアライン境界）で表現する。
+ * 1280x720（低解像度）〜 Full HD 〜 WQHD 〜 4K（3840x2160）まで
+ * 統一した密度・視認性・固定骨格を維持するトークン体系。
  */
 :root {
-  /* --- M3 Darkroom Tonal Surface Scale（フラットな明度差で奥行きを作る）--- */
+  /* --- M3 Darkroom Tonal Surface Scale --- */
   --bg-deep: #0e0c0a;
   --bg: #14120f;
   --bg-2: #191613;
@@ -16,14 +16,14 @@
   --raised-hi: #342e27;
 
   --line: rgba(255, 236, 208, 0.08);
-  --line-soft: rgba(255, 232, 198, 0.11);
-  --line-strong: rgba(255, 232, 198, 0.18);
+  --line-soft: rgba(255, 232, 198, 0.12);
+  --line-strong: rgba(255, 232, 198, 0.2);
 
   --ink: #efe8de;
   --ink-2: #b9ae9e;
   --ink-3: #877d6f;
 
-  /* --- Accent & Semantic Roles ----------------------------------------- */
+  /* --- Accent & Semantic Roles --- */
   --amber: #e8a33d;
   --amber-hi: #f2b75c;
   --amber-deep: #b37820;
@@ -35,12 +35,12 @@
   --skip: #cfa953;
   --skip-deep: #4f3f18;
 
-  /* --- Typography ------------------------------------------------------ */
+  /* --- Typography --- */
   --font-sans: 'Inter', 'Segoe UI', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Noto Sans JP',
     system-ui, -apple-system, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* --- M3 Semantic Token Mapping --------------------------------------- */
+  /* --- M3 Semantic Token Mapping --- */
   --md-primary: var(--amber);
   --md-on-primary: #1f1404;
   --md-primary-container: rgba(232, 163, 61, 0.18);
@@ -83,22 +83,14 @@
   --md-on-inverse-surface: var(--ink);
   --md-scrim: rgba(8, 7, 5, 0.68);
 
-  /* --- State layers（M3 準拠）------------------------------------------ */
-  --md-state-hover: 0.08;
-  --md-state-focus: 0.12;
-  --md-state-pressed: 0.12;
-  --md-state-selected: 0.16;
-  --md-state-disabled-content: 0.38;
-  --md-state-disabled-container: 0.12;
-
-  /* --- M3 Elevation Shadows（主張しすぎない柔らかい奥行き）------------- */
+  /* --- M3 Elevation Shadows --- */
   --md-elevation-0: none;
   --md-elevation-1: 0 1px 2px rgba(0, 0, 0, 0.28), 0 1px 3px 1px rgba(0, 0, 0, 0.14);
   --md-elevation-2: 0 2px 4px rgba(0, 0, 0, 0.3), 0 4px 10px 2px rgba(0, 0, 0, 0.16);
   --md-elevation-3: 0 4px 8px rgba(0, 0, 0, 0.32), 0 8px 20px 4px rgba(0, 0, 0, 0.18);
   --md-elevation-4: 0 8px 16px rgba(0, 0, 0, 0.36), 0 14px 32px 6px rgba(0, 0, 0, 0.22);
 
-  /* --- Shape Scale ----------------------------------------------------- */
+  /* --- Shape Scale --- */
   --md-shape-xs: 6px;
   --md-shape-sm: 8px;
   --md-shape-md: 12px;
@@ -106,29 +98,35 @@
   --md-shape-xl: 20px;
   --md-shape-full: 999px;
 
-  /* --- Spacing (4dp grid) ---------------------------------------------- */
-  --sp-1: 4px;
-  --sp-2: 8px;
-  --sp-3: 12px;
-  --sp-4: 16px;
-  --sp-5: 20px;
-  --sp-6: 24px;
-  --sp-8: 32px;
+  /* --- Spacing --- */
+  --sp-1: 0.25rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+  --sp-5: 1.25rem;
+  --sp-6: 1.5rem;
+  --sp-8: 2rem;
 
-  /* --- Motion ---------------------------------------------------------- */
+  /* --- Motion --- */
   --md-ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --md-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
   --md-duration-short: 140ms;
   --md-duration-medium: 220ms;
 
-  /* --- Layout ---------------------------------------------------------- */
-  --topbar-height: 58px;
-  --nav-drawer-width: 244px;
-  --nav-rail-width: 74px;
-  --app-bar-height: 58px;
-  --toolbar-height: 58px;
+  /* --- Layout & Resolution Scale (標準: Full HD 1280〜1919px) --- */
+  --base-font-size: 14px;
+  --topbar-height: 56px;
+  --nav-drawer-width: 220px;
+  --nav-rail-width: 68px;
+  --page-pad: 24px;
+  --page-gap: 16px;
+  --card-pad: 18px;
+  --page-max-narrow: 1120px;
+  --page-max-wide: 1600px;
+  --control-height: 36px;
+  --toolbar-height: 56px;
 
-  /* --- Backward-compat aliases ----------------------------------------- */
+  /* --- Backward-compat aliases --- */
   --bg-app: var(--bg);
   --bg-surface: var(--panel);
   --bg-surface-2: var(--panel-hi);
@@ -145,12 +143,70 @@
   --shadow: var(--md-elevation-1);
 
   color-scheme: dark;
+  font-size: var(--base-font-size);
   font-family: var(--font-sans);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   color: var(--ink);
   background: var(--bg);
+}
+
+/* ワイド画面（WQHD 1920〜2559px） */
+@media (min-width: 1920px) {
+  :root {
+    --base-font-size: 14.5px;
+    --topbar-height: 58px;
+    --nav-drawer-width: 236px;
+    --page-pad: 28px;
+    --page-max-narrow: 1180px;
+    --page-max-wide: 1740px;
+    --card-pad: 20px;
+    --control-height: 38px;
+  }
+}
+
+/* 2.5K〜4K（150% スケール相当: 2560〜3199px） */
+@media (min-width: 2560px) {
+  :root {
+    --base-font-size: 16px;
+    --topbar-height: 64px;
+    --nav-drawer-width: 268px;
+    --page-pad: 32px;
+    --page-gap: 20px;
+    --page-max-narrow: 1440px;
+    --page-max-wide: 2040px;
+    --card-pad: 22px;
+    --control-height: 40px;
+  }
+}
+
+/* ネイティブ 4K / ウルトラワイド（3200px〜）: 等倍 4K でも Full HD と同じ視認密度を維持 */
+@media (min-width: 3200px) {
+  :root {
+    --base-font-size: 20px;
+    --topbar-height: 76px;
+    --nav-drawer-width: 320px;
+    --page-pad: 40px;
+    --page-gap: 24px;
+    --page-max-narrow: 1840px;
+    --page-max-wide: 2720px;
+    --card-pad: 26px;
+    --control-height: 48px;
+  }
+}
+
+/* 低解像度・コンパクト（〜1279px または 縦 760px 以下） */
+@media (max-width: 1279px), (max-height: 760px) {
+  :root {
+    --base-font-size: 13.5px;
+    --topbar-height: 52px;
+    --nav-drawer-width: 204px;
+    --page-pad: 16px;
+    --page-gap: 12px;
+    --card-pad: 14px;
+    --control-height: 34px;
+  }
 }
 
 * {
@@ -170,13 +226,11 @@ body,
 body {
   margin: 0;
   overflow: hidden;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 1rem;
+  line-height: 1.45;
   letter-spacing: 0.01em;
   color: var(--ink);
-  background:
-    radial-gradient(900px 480px at 78% -12%, rgba(232, 163, 61, 0.045), transparent 65%),
-    var(--bg);
+  background: var(--bg);
 }
 
 h1,
@@ -197,7 +251,7 @@ kbd {
   place-items: center;
   min-width: 22px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 0.78rem;
   font-weight: 600;
   line-height: 1.4;
   padding: 1px 6px;
@@ -207,68 +261,12 @@ kbd {
   border: 1px solid var(--line-strong);
 }
 
-/* フラットな M3 基調のため過度なノイズ・ビネットは抑える */
-.darkroom-grain,
-.darkroom-vignette {
-  display: none;
-}
-
-/* --- M3 Typescale ------------------------------------------------------ */
-.md-display-small {
-  font-size: 34px;
-  line-height: 42px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-}
-
-.md-headline-small {
-  font-size: 24px;
-  line-height: 32px;
-  font-weight: 500;
-}
-
-.md-title-large {
-  font-size: 20px;
-  line-height: 28px;
-  font-weight: 600;
-}
-
-.md-title-medium {
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 600;
-}
-
-.md-title-small {
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 600;
-}
-
-.md-body-medium {
-  font-size: 14px;
-  line-height: 20px;
-}
-
 .md-body-small {
-  font-size: 12px;
-  line-height: 17px;
+  font-size: 0.85rem;
+  line-height: 1.45;
 }
 
-.md-label-large {
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 500;
-}
-
-.md-label-medium {
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-}
-
-/* --- Scrollbars -------------------------------------------------------- */
+/* --- Scrollbars --- */
 * {
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 232, 198, 0.16) transparent;

@@ -15,29 +15,32 @@ export function useClearLibrary() {
   const mutation = useMutation({
     mutationFn: (scope: LibraryClearScope) => api.libraryClear(scope),
     onSuccess: (res) => {
-      const kept = res.kept_trash > 0 ? `（ゴミ箱の ${res.kept_trash} 件は残しました）` : ''
-      toast.success(`読み込み記録 ${res.deleted.toLocaleString()} 件を消去しました${kept}`, 'Library')
-      // 件数・一覧・フォルダ候補がすべて変わるので全体を無効化する
+      const kept = res.kept_trash > 0 ? `（ゴミ箱の ${res.kept_trash} 件は保護しました）` : ''
+      toast.success(
+        `ライブラリをリセットしました（${res.deleted.toLocaleString()} 件の記録を消去）${kept}`,
+        'Library Reset',
+      )
+      // 件数・一覧・AI・人物・フォルダ候補がすべて変わるので全体を無効化する
       queryClient.invalidateQueries()
     },
     onError: (error) => {
-      toast.error(getApiErrorMessage(error), '読み込み記録の消去に失敗しました')
+      toast.error(getApiErrorMessage(error), 'ライブラリのリセットに失敗しました')
     },
   })
 
   const clear = (scope: LibraryClearScope, context: { total?: number; rootPath?: string | null }) => {
     const target =
       scope === 'all'
-        ? 'これまでに読み込んだ**すべての**記録'
-        : `「${context.rootPath ?? '現在のライブラリ'}」の読み込み記録`
+        ? 'これまでに読み込んだ【すべての】ライブラリ記録'
+        : `「${context.rootPath ?? '現在のライブラリ'}」のライブラリ記録`
     const count = context.total != null ? `${context.total.toLocaleString()} 件の` : ''
 
     const confirmed = window.confirm(
-      `${target}を消去します。\n\n` +
-        `・${count}ファイル記録とサムネイルが DB から消えます\n` +
-        '・ディスク上の画像ファイルは削除されません（再スキャンで戻せます）\n' +
-        '・ゴミ箱に入れたファイルの記録は残します（消すと復元できなくなるため）\n\n' +
-        '実行しますか？',
+      `${target}をリセットして最初からやり直せる状態にします。\n\n` +
+        `・${count}ファイル記録・サムネイル・AI特徴解析・顔認識/人物・EXIFキャッシュと選択中フォルダが消去されます\n` +
+        '・ディスク上の写真・動画ファイル自体は一切削除されません\n' +
+        '・ゴミ箱に退避したファイルの記録は復元用に残します\n\n' +
+        'リセットを実行しますか？',
     )
     if (confirmed) mutation.mutate(scope)
   }

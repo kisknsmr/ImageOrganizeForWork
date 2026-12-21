@@ -1,4 +1,5 @@
 import { JobControls } from '../../components/JobControls'
+import { LibraryTargetBar } from '../../components/LibraryTargetBar'
 import { Spinner } from '../../components/Spinner'
 import type { PeopleVM } from './usePeople'
 
@@ -23,6 +24,11 @@ export function FaceScanStep({ vm }: { vm: PeopleVM }) {
   } = vm
   return (
     <>
+      <LibraryTargetBar
+        label="顔認識の対象フォルダ"
+        includeVideos={includeVideos}
+        disabled={busy}
+      />
       <article className="card ai-embed-card">
         <div className="ai-embed-top">
           <div className="ai-embed-info">

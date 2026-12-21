@@ -2,12 +2,16 @@ import type {
   AiCapabilities,
   AiCategoryApplyResult,
   AiDiscoverResponse,
+  AiReviewCancelResult,
+  AiReviewFilesResponse,
+  AiReviewFoldersResponse,
   AiUndoResult,
   AppSettings,
   BlurryResponse,
   CrossCompanionMode,
   CrossEventsPreviewResponse,
   CrossFoldersResponse,
+  CrossPullSource,
   DuplicatesResponse,
   EmptyDirsCheck,
   FileInfo,
@@ -238,6 +242,43 @@ export const api = {
       `/api/ai/moves/${encodeURIComponent(batchId)}/undo/start`,
       { method: 'POST' },
     ),
+  aiReviewFolders: (includeVideos = false) =>
+    request<AiReviewFoldersResponse>(
+      `/api/ai/review/folders?include_videos=${includeVideos ? 'true' : 'false'}`,
+    ),
+  aiReviewFiles: (opts: {
+    folderPath: string
+    page?: number
+    limit?: number
+    search?: string
+    includeVideos?: boolean
+  }) => {
+    const p = new URLSearchParams()
+    p.set('folder_path', opts.folderPath)
+    if (opts.page != null) p.set('page', String(opts.page))
+    if (opts.limit != null) p.set('limit', String(opts.limit))
+    if (opts.search) p.set('search', opts.search)
+    if (opts.includeVideos != null) p.set('include_videos', opts.includeVideos ? 'true' : 'false')
+    return request<AiReviewFilesResponse>(`/api/ai/review/files?${p.toString()}`)
+  },
+  aiReviewCancelFiles: (fileIds: number[], fallbackFolder?: string) =>
+    request<AiReviewCancelResult>('/api/ai/review/cancel-files', {
+      method: 'POST',
+      body: JSON.stringify({
+        file_ids: fileIds,
+        fallback_folder: fallbackFolder || null,
+        use_root_fallback: true,
+      }),
+    }),
+  aiReviewCancelFolder: (folderPath: string, fallbackFolder?: string) =>
+    request<AiReviewCancelResult>('/api/ai/review/cancel-folder', {
+      method: 'POST',
+      body: JSON.stringify({
+        folder_path: folderPath,
+        fallback_folder: fallbackFolder || null,
+        use_root_fallback: true,
+      }),
+    }),
   peopleCapabilities: (includeVideos = false) =>
     request<PeopleCapabilities>(
       `/api/people/capabilities?include_videos=${includeVideos ? 'true' : 'false'}`,
@@ -320,6 +361,7 @@ export const api = {
     maxDistanceKm?: number
     minAnchorCount?: number
     pullFromAiFolders?: boolean
+    pullSource?: CrossPullSource
     includeVideos?: boolean
     maxPreviewItems?: number
   }) => {
@@ -331,6 +373,7 @@ export const api = {
     if (opts.minAnchorCount != null) p.set('min_anchor_count', String(opts.minAnchorCount))
     if (opts.pullFromAiFolders != null)
       p.set('pull_from_ai_folders', opts.pullFromAiFolders ? 'true' : 'false')
+    if (opts.pullSource != null) p.set('pull_source', opts.pullSource)
     if (opts.includeVideos != null) p.set('include_videos', opts.includeVideos ? 'true' : 'false')
     if (opts.maxPreviewItems != null) p.set('max_preview_items', String(opts.maxPreviewItems))
     return request<CrossEventsPreviewResponse>(`/api/cross-events/preview?${p.toString()}`)
@@ -354,7 +397,10 @@ export const api = {
       }),
     }),
   faceAvatarUrl: (faceId: number, size = 192) => `${API_BASE}/api/faces/${faceId}/avatar?size=${size}`,
-  previewUrl: (id: number) => `${API_BASE}/api/files/${id}/preview`,
+  previewUrl: (id: number, maxSize?: number) =>
+    maxSize
+      ? `${API_BASE}/api/files/${id}/preview?max_size=${maxSize}`
+      : `${API_BASE}/api/files/${id}/preview`,
   thumbnailUrl: (id: number) => `${API_BASE}/api/files/${id}/thumbnail`,
 }
 

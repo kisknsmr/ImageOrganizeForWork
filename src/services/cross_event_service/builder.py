@@ -57,16 +57,27 @@ def build_cross_events(
     max_distance_km: float = 5.0,
     min_anchor_count: int = 2,
     pull_from_ai_folders: bool = True,
+    pull_source: str = "all",
     include_videos: bool = False,
     max_preview_items: int = 8,
 ) -> dict:
     """
-    指定フォルダ（例: _AI_ゴルフ）直下の写真を EXIF 撮影日時×GPS でイベント分割し、
-    各イベントの前後時間帯・近傍にある他フォルダの関連写真をクロス候補として返す。
+    指定フォルダ（_AI_ゴルフ等の分類済みフォルダ、または未分類の通常フォルダ）直下の写真を
+    EXIF 撮影日時×GPS でイベント分割し、各イベントの前後時間帯・近傍にある他フォルダ
+    （AI 未分類の画像および他 _AI_ フォルダ）の関連写真をクロス候補として返す。
+
+    pull_source:
+      - "all"      : 未分類 + 他 _AI_ フォルダすべて（既定）
+      - "unsorted" : AI 未分類の画像のみ
+      - "ai_only"  : 他 _AI_ フォルダのみ
     """
     norm_target = os.path.normpath(target_folder.strip())
     if not norm_target or not os.path.isdir(norm_target):
         raise ValueError("指定されたフォルダが存在しません")
+
+    effective_source = pull_source if pull_source in ("all", "unsorted", "ai_only") else "all"
+    if effective_source == "all" and not pull_from_ai_folders:
+        effective_source = "unsorted"
 
     # 1. 外からリネームされたフォルダでも開いた瞬間に実ファイル同期＆リリンク
     sync_info = db.sync_folder_files_with_relink(norm_target, include_videos=include_videos)
@@ -75,7 +86,6 @@ def build_cross_events(
     all_items = db.get_files_with_exif_in_scope(include_videos=include_videos)
     target_key = os.path.normcase(norm_target)
 
-    # もし対象フォルダが root_path の外だった場合でも DB から直接拾えるように補完
     anchors_raw: list[dict] = []
     others_raw: list[dict] = []
     for item in all_items:
@@ -87,7 +97,10 @@ def build_cross_events(
             # 対象フォルダ内の既存サブフォルダ（既にまとめ済み）は引き寄せ対象にしない
             if os.path.normcase(p).startswith(target_key + os.sep):
                 continue
-            if not pull_from_ai_folders and is_in_ai_folder(p, config.AI_FOLDER_PREFIX):
+            in_ai = is_in_ai_folder(p, config.AI_FOLDER_PREFIX)
+            if effective_source == "unsorted" and in_ai:
+                continue
+            if effective_source == "ai_only" and not in_ai:
                 continue
             others_raw.append(item)
 
@@ -204,10 +217,40 @@ def build_cross_events(
             }
         )
 
-    # 4. 他フォルダ（_AI_食事・料理 / _AI_人物 / 未整理 等）から前後時間帯＋GPS 近傍の関連写真をクロス検索
+    # 4. 他フォルダ（AI 未分類 / 他 _AI_ フォルダ 等）から前後時間帯＋GPS 近傍の関連写真をクロス検索
+    # 未分類写真など EXIF 未取得の候補のうち、イベント前後 ±36 時間（粗推定）に入るものは
+    # その場でオンデマンド EXIF 読み取りして、未分類写真の引き寄せ漏れを防ぐ。
     root_path = db.get_setting("root_path")
     win_sec = max(0.0, float(window_hours)) * 3600.0
     if event_metas and win_sec >= 0:
+        coarse_pad = max(win_sec, 36.0 * 3600.0)
+        unscanned_near: list[dict] = []
+        for cand in others_raw:
+            if cand.get("taken_source") is not None:
+                continue
+            rough_ts = _effective_taken_at(cand)
+            if rough_ts <= 0:
+                continue
+            if any(ev["start_ts"] - coarse_pad <= rough_ts <= ev["end_ts"] + coarse_pad for ev in event_metas):
+                unscanned_near.append(cand)
+                if len(unscanned_near) >= 800:
+                    break
+        if unscanned_near:
+            workers = max(2, min(8, config.ANALYZE_WORKERS))
+
+            def _read_cand(it: dict):
+                ta, src, lat, lon = extract_exif_datetime_and_gps(it["path"], it["filename"], it["mtime"])
+                return it, (it["id"], ta, src, lat, lon)
+
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                extracted_cands = list(pool.map(_read_cand, unscanned_near))
+            db.save_file_exif_batch([row for _, row in extracted_cands])
+            for it, (_fid, ta, src, lat, lon) in extracted_cands:
+                it["taken_at"] = ta
+                it["taken_source"] = src
+                it["lat"] = lat
+                it["lon"] = lon
+
         for cand in others_raw:
             ts = _effective_taken_at(cand)
             if ts <= 0:

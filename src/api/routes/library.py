@@ -15,14 +15,22 @@ from ..schemas import (
 router = APIRouter()
 
 
+def _clean_path(raw: str) -> str:
+    """Windows エクスプローラー「パスのコピー」で付く両端の引用符や空白を取り除いて正規化する。"""
+    cleaned = raw.strip().strip('"').strip("'").strip()
+    return os.path.normpath(cleaned) if cleaned else ""
+
+
 def _run_scanner(root_path: str, include_videos: bool = False) -> None:
-    run_scan(
+    result = run_scan(
         state.db,
         root_path=root_path,
         status_cb=state.jobs.set_status,
         percent_cb=state.jobs.set_percent,
+        should_stop=state.jobs.should_stop,
         include_videos=include_videos,
     )
+    state.jobs.set_result(result)
 
 
 def _run_analyzer() -> None:
@@ -48,9 +56,9 @@ def library_stats() -> dict:
 
 @router.post("/api/scan/start")
 def scan_start(payload: ScanStartRequest) -> dict:
-    root_path = os.path.normpath(payload.root_path)
-    if not os.path.isdir(root_path):
-        raise HTTPException(status_code=400, detail="root_path is not a directory")
+    root_path = _clean_path(payload.root_path)
+    if not root_path or not os.path.isdir(root_path):
+        raise HTTPException(status_code=400, detail="指定されたフォルダが見つかりません")
     # 走査完了を待たずに現在のライブラリを切り替える。
     # 完了時にしか保存しないと、途中でエラー/中断したときに
     # フォルダを変えたのに Home が前のライブラリを表示し続けてしまう。
@@ -66,17 +74,18 @@ def scan_status() -> dict:
 
 @router.get("/api/scan/check")
 def scan_check(root_path: str, include_videos: bool = False) -> dict:
-    root = os.path.normpath(root_path)
-    valid = os.path.isdir(root)
-    stats = state.db.get_root_scope_stats(root)
+    root = _clean_path(root_path)
+    valid = bool(root) and os.path.isdir(root)
+    stats = state.db.get_root_scope_stats(root) if valid else {"total": 0, "analyzed": 0, "unprocessed": 0}
     disk_count = count_disk_files(root, include_videos=include_videos) if valid else 0
     return {
         "root_path": root,
         "valid": valid,
         "disk_count": disk_count,
+        "new_on_disk": max(0, disk_count - stats["total"]),
         "include_videos": include_videos,
         **stats,
-        "already_up_to_date": stats["total"] > 0 and stats["unprocessed"] == 0,
+        "already_up_to_date": stats["total"] > 0 and stats["unprocessed"] == 0 and disk_count <= stats["total"],
     }
 
 
@@ -84,7 +93,7 @@ def scan_check(root_path: str, include_videos: bool = False) -> dict:
 def analyze_reset(payload: ScanStartRequest) -> dict:
     if state.jobs.snapshot()["running"]:
         raise HTTPException(status_code=409, detail="job is already running")
-    root = os.path.normpath(payload.root_path)
+    root = _clean_path(payload.root_path)
     reset_count = state.db.reset_analysis_under_root(root)
     return {"reset": reset_count}
 
@@ -92,7 +101,7 @@ def analyze_reset(payload: ScanStartRequest) -> dict:
 @router.post("/api/library/clear")
 def library_clear(payload: LibraryClearRequest) -> dict:
     """
-    前回の読み込み記録（スキャンで取り込んだファイル一覧）を消す。
+    前回の読み込み記録（スキャンで取り込んだファイル一覧と関連キャッシュ）を消す。
 
     ディスク上のファイルには触れない。ゴミ箱の記録は復元できなくなるため残す。
     """
@@ -102,13 +111,9 @@ def library_clear(payload: LibraryClearRequest) -> dict:
     if payload.scope == "all":
         root = None
     else:
-        root = payload.root_path or state.db.get_setting("root_path")
-        if not root:
-            raise HTTPException(
-                status_code=400,
-                detail="対象のライブラリが未設定です。scope=all を指定するか、先にスキャンしてください。",
-            )
-        root = os.path.normpath(root)
+        raw_root = payload.root_path or state.db.get_setting("root_path")
+        # 現在のライブラリが未設定でも残骸レコードが残っていれば全クリアへフォールバックして詰まないようにする
+        root = _clean_path(raw_root) if raw_root else None
 
     result = state.db.clear_scan_records(root)
     return {**result, "root_path": root, "scope": payload.scope}

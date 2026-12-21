@@ -54,11 +54,16 @@ def _run_empty_dir_cleaner(root_path: str) -> None:
         state.jobs.set_status(f"完了: 空フォルダ{result['removed']}個を削除{depth}{failed}")
 
 
+def _clean_path(raw: str) -> str:
+    cleaned = raw.strip().strip('"').strip("'").strip()
+    return os.path.normpath(cleaned) if cleaned else ""
+
+
 @router.post("/api/preprocess/start")
 def preprocess_start(payload: PreprocessStartRequest) -> dict:
-    root_path = os.path.normpath(payload.root_path)
-    if not os.path.isdir(root_path):
-        raise HTTPException(status_code=400, detail="root_path is not a directory")
+    root_path = _clean_path(payload.root_path)
+    if not root_path or not os.path.isdir(root_path):
+        raise HTTPException(status_code=400, detail="指定されたフォルダが見つかりません")
     state.start_job("preprocess", _run_preprocessor, root_path, payload.mode == "full")
     return state.jobs.snapshot()
 
@@ -72,8 +77,8 @@ def preprocess_check(root_path: str, mode: Literal["incremental", "full"] = "inc
     カテゴリフォルダの中も含む）。実行結果と数が食い違わないよう、
     run_preprocess と同じ collect_targets を使う。
     """
-    root = os.path.normpath(root_path)
-    valid = os.path.isdir(root)
+    root = _clean_path(root_path)
+    valid = bool(root) and os.path.isdir(root)
     if not valid:
         return {"root_path": root, "valid": False, "all_files": 0, "total": 0,
                 "unsorted": 0, "misplaced": 0, "already_sorted": 0,
@@ -84,16 +89,16 @@ def preprocess_check(root_path: str, mode: Literal["incremental", "full"] = "inc
 @router.get("/api/preprocess/empty-dirs")
 def empty_dirs_check(root_path: str) -> dict:
     """削除できる空フォルダの個数・最大の深さ・先頭いくつかのパスを返す（削除はしない）。"""
-    root = os.path.normpath(root_path)
-    if not os.path.isdir(root):
+    root = _clean_path(root_path)
+    if not root or not os.path.isdir(root):
         return {"root_path": root, "valid": False, "total": 0, "max_depth": 0, "samples": []}
     return {"root_path": root, "valid": True, **summarize_empty_dirs(root)}
 
 
 @router.post("/api/preprocess/empty-dirs/remove")
 def empty_dirs_remove(payload: EmptyDirsRemoveRequest) -> dict:
-    root_path = os.path.normpath(payload.root_path)
-    if not os.path.isdir(root_path):
-        raise HTTPException(status_code=400, detail="root_path is not a directory")
+    root_path = _clean_path(payload.root_path)
+    if not root_path or not os.path.isdir(root_path):
+        raise HTTPException(status_code=400, detail="指定されたフォルダが見つかりません")
     state.start_job("empty_dirs", _run_empty_dir_cleaner, root_path)
     return state.jobs.snapshot()

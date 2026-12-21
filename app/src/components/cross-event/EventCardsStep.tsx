@@ -1,4 +1,6 @@
 import { api } from '../../api/client'
+import type { PreviewTarget } from '../../types'
+import { usePhotoPreview } from '../photoPreviewStore'
 import { QueryState } from '../QueryState'
 import type { CrossEventVM } from './useCrossEvent'
 
@@ -11,8 +13,11 @@ function formatTimeSpan(startIso: string | null, endIso: string | null): string 
 }
 
 export function EventCardsStep({ vm }: { vm: CrossEventVM }) {
+  const { activeItem, openPreview } = usePhotoPreview()
   const {
     minAnchorCount,
+    hideNoCompanion,
+    setHideNoCompanion,
     setCheckedEvents,
     draftNames,
     setDraftNames,
@@ -23,6 +28,8 @@ export function EventCardsStep({ vm }: { vm: CrossEventVM }) {
     activeFolder,
     previewQuery,
     events,
+    visibleEvents,
+    hiddenNoCompanionCount,
     getEventCompanionIds,
     isEventChecked,
     runApply,
@@ -33,9 +40,9 @@ export function EventCardsStep({ vm }: { vm: CrossEventVM }) {
       {!activeFolder.trim() ? (
         <div className="state-card">
           <div className="triage-empty-body">
-            <p className="section-title">深掘りする分類フォルダを選択してください</p>
+            <p className="section-title">深掘りするフォルダを選択してください</p>
             <p className="muted">
-              先に「AI カテゴリー自動発見」で `_AI_ゴルフ` などを作成するか、上の「参照...」から既存のフォルダを選ぶと、日付・場所ごとのまとめ案と周辺写真のクロス候補を自動提案します。
+              AI 分類済みフォルダ（`_AI_ゴルフ` など）でも AI 未分類の通常フォルダでも選択できます。上のチップまたは「参照...」からフォルダを選ぶと、日付・場所ごとのイベントと前後時間帯の周辺写真（AI 未分類を含む）を自動提案します。
             </p>
           </div>
         </div>
@@ -67,24 +74,45 @@ export function EventCardsStep({ vm }: { vm: CrossEventVM }) {
             </div>
           )}
 
-          {events.length > 0 && (
+          {!previewQuery.isPending && !previewQuery.isError && events.length > 0 && visibleEvents.length === 0 && (
+            <div className="state-card">
+              <div className="triage-empty-body">
+                <p className="section-title">追加候補のあるイベントが見つかりませんでした</p>
+                <p className="muted">
+                  全 {events.length} 件のイベントは、現在の条件（前後幅・GPS 距離・引き寄せ対象）では追加候補が 0 枚のため非表示になっています。
+                </p>
+                {hideNoCompanion && (
+                  <button
+                    type="button"
+                    className="button secondary"
+                    onClick={() => setHideNoCompanion(false)}
+                  >
+                    すべてのイベント（{events.length} 件）を表示する
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {visibleEvents.length > 0 && (
             <>
               <div className="ai-live-banner">
                 <span className="muted">
-                  <b>{events.length}</b> 件のイベント候補を検出（対象本体{' '}
-                  {previewQuery.data?.anchor_total.toLocaleString()} 枚
+                  <b>{visibleEvents.length}</b> 件のイベントを表示
+                  {hiddenNoCompanionCount > 0 ? `（全 ${events.length} 件中 · 追加候補なし ${hiddenNoCompanionCount} 件を非表示）` : ''}
+                  （対象本体 {previewQuery.data?.anchor_total.toLocaleString()} 枚
                   {(previewQuery.data?.singletons_count ?? 0) > 0
                     ? ` · 最小枚数未満 ${previewQuery.data?.singletons_count} 枚はそのまま保持`
                     : ''}
                   ）
                 </span>
                 <span className="muted" style={{ fontSize: 11.5 }}>
-                  ※引き寄せ候補のサムネをクリックすると、その 1 枚だけ個別に除外／復帰できます
+                  ※写真クリックで右ペインに詳細プレビュー · 追加候補の右上 × ボタンで個別に除外／復帰できます
                 </span>
               </div>
 
               <div className="ai-category-grid">
-                {events.map((ev) => {
+                {visibleEvents.map((ev) => {
                   const checked = isEventChecked(ev)
                   const pullOn = pullEnabled[ev.id] ?? true
                   const activeCompIds = getEventCompanionIds(ev)
@@ -119,7 +147,7 @@ export function EventCardsStep({ vm }: { vm: CrossEventVM }) {
                         </span>
                       </div>
 
-                      <div className="ai-cat-name-row">
+                      <div className="ai-cat-name-row no-prefix">
                         <input
                           type="text"
                           className="input ai-cat-name-input"
@@ -140,27 +168,50 @@ export function EventCardsStep({ vm }: { vm: CrossEventVM }) {
                         </button>
                       </div>
 
-                      {/* 本体（アンカー）サムネイル */}
+                      {/* 本体（アンカー）サムネイル：固定 4 スロット（1行）で高さを揃える */}
                       <div className="cross-section-label">
                         本体（{previewQuery.data?.theme_name}）: {ev.anchor_count} 枚
                       </div>
-                      <div className="ai-cat-thumbs">
-                        {ev.anchor_items.map((item) => (
-                          <div
-                            key={item.id}
-                            className="ai-mini-thumb"
-                            title={`${item.filename} (${item.taken_at})`}
-                          >
-                            <img src={api.thumbnailUrl(item.id)} alt={item.filename} loading="lazy" />
-                            {item.taken_at && <span className="ai-mini-score">{item.taken_at}</span>}
+                      {(() => {
+                        const hasMore = ev.anchor_count > 4
+                        const shown = ev.anchor_items.slice(0, hasMore ? 3 : 4)
+                        const remain = ev.anchor_count - shown.length
+                        const emptyCount = Math.max(0, 4 - shown.length - (remain > 0 ? 1 : 0))
+                        const anchorTargets: PreviewTarget[] = ev.anchor_items.map((it) => ({
+                          id: it.id,
+                          filename: it.filename,
+                          path: it.path,
+                          contextLabel: nameVal,
+                          contextBadge: it.taken_at || undefined,
+                        }))
+                        return (
+                          <div className="ai-cat-thumbs">
+                            {shown.map((item, idx) => (
+                              <button
+                                key={item.id}
+                                type="button"
+                                className={`ai-mini-thumb ai-mini-thumb-btn ${activeItem?.id === item.id ? 'is-previewing' : ''}`}
+                                title={`${item.filename} (${item.taken_at}) — クリックで右ペインに表示`}
+                                onClick={() =>
+                                  openPreview(anchorTargets[idx], {
+                                    items: anchorTargets,
+                                    groupTitle: `${nameVal}（本体 ${ev.anchor_count} 枚）`,
+                                  })
+                                }
+                              >
+                                <img src={api.thumbnailUrl(item.id)} alt={item.filename} loading="lazy" />
+                                {item.taken_at && <span className="ai-mini-score">{item.taken_at}</span>}
+                              </button>
+                            ))}
+                            {remain > 0 && (
+                              <div className="ai-mini-more">+{remain.toLocaleString()}</div>
+                            )}
+                            {Array.from({ length: emptyCount }).map((_, idx) => (
+                              <div key={`anc-empty-${idx}`} className="ai-mini-empty" aria-hidden="true" />
+                            ))}
                           </div>
-                        ))}
-                        {ev.anchor_count > ev.anchor_items.length && (
-                          <div className="ai-mini-more">
-                            +{(ev.anchor_count - ev.anchor_items.length).toLocaleString()}
-                          </div>
-                        )}
-                      </div>
+                        )
+                      })()}
 
                       {/* 同時間帯・近傍のクロス引き寄せ候補 */}
                       {ev.companion_count > 0 && (
@@ -188,40 +239,65 @@ export function EventCardsStep({ vm }: { vm: CrossEventVM }) {
                             </div>
                           </div>
 
-                          {pullOn && (
-                            <div className="ai-cat-thumbs">
-                              {ev.companion_items.map((item) => {
-                                const isExcl = excludedCompanions[item.id] === true
-                                return (
-                                  <button
-                                    key={item.id}
-                                    type="button"
-                                    className={`ai-mini-thumb cross-comp-thumb ${isExcl ? 'excluded' : ''}`}
-                                    title={`${item.source} / ${item.filename} (${item.taken_at}) — クリックで除外/復帰`}
-                                    onClick={() =>
-                                      setExcludedCompanions((prev) => ({
-                                        ...prev,
-                                        [item.id]: !prev[item.id],
-                                      }))
-                                    }
-                                  >
-                                    <img
-                                      src={api.thumbnailUrl(item.id)}
-                                      alt={item.filename}
-                                      loading="lazy"
-                                    />
-                                    <span className="cross-comp-tag">{item.source}</span>
-                                    {isExcl && <span className="cross-comp-excl">除外</span>}
-                                  </button>
-                                )
-                              })}
-                              {ev.companion_count > ev.companion_items.length && (
-                                <div className="ai-mini-more">
-                                  +{(ev.companion_count - ev.companion_items.length).toLocaleString()}
-                                </div>
-                              )}
-                            </div>
-                          )}
+                          {pullOn && (() => {
+                            const compTargets: PreviewTarget[] = ev.companion_items.map((it) => ({
+                              id: it.id,
+                              filename: it.filename,
+                              path: it.path,
+                              contextLabel: `${nameVal} · 関連`,
+                              contextBadge: it.source,
+                            }))
+                            return (
+                              <div className="ai-cat-thumbs">
+                                {ev.companion_items.map((item, idx) => {
+                                  const isExcl = excludedCompanions[item.id] === true
+                                  return (
+                                    <div key={item.id} className="cross-comp-wrap">
+                                      <button
+                                        type="button"
+                                        className={`ai-mini-thumb ai-mini-thumb-btn cross-comp-thumb ${isExcl ? 'excluded' : ''} ${activeItem?.id === item.id ? 'is-previewing' : ''}`}
+                                        title={`${item.source} / ${item.filename} (${item.taken_at}) — クリックで右ペインに表示`}
+                                        onClick={() =>
+                                          openPreview(compTargets[idx], {
+                                            items: compTargets,
+                                            groupTitle: `${nameVal} · 関連写真（${ev.companion_count} 枚）`,
+                                          })
+                                        }
+                                      >
+                                        <img
+                                          src={api.thumbnailUrl(item.id)}
+                                          alt={item.filename}
+                                          loading="lazy"
+                                        />
+                                        <span className="cross-comp-tag">{item.source}</span>
+                                        {isExcl && <span className="cross-comp-excl">除外</span>}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="cross-comp-toggle"
+                                        title={isExcl ? '引き寄せ対象へ復帰' : 'この 1 枚を引き寄せから除外'}
+                                        aria-label={isExcl ? '復帰' : '除外'}
+                                        onClick={(e) => {
+                                          e.stopPropagation()
+                                          setExcludedCompanions((prev) => ({
+                                            ...prev,
+                                            [item.id]: !prev[item.id],
+                                          }))
+                                        }}
+                                      >
+                                        {isExcl ? '↩' : '×'}
+                                      </button>
+                                    </div>
+                                  )
+                                })}
+                                {ev.companion_count > ev.companion_items.length && (
+                                  <div className="ai-mini-more">
+                                    +{(ev.companion_count - ev.companion_items.length).toLocaleString()}
+                                  </div>
+                                )}
+                              </div>
+                            )
+                          })()}
                         </div>
                       )}
                     </article>

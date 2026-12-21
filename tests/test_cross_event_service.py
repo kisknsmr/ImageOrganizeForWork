@@ -142,6 +142,59 @@ class TestCrossEventService(unittest.TestCase):
         assert row is not None
         self.assertEqual(os.path.normpath(row["path"]), os.path.normpath(os.path.join(new_dir, "g1.jpg")))
 
+    def test_list_cross_folders_includes_nested_ai_and_unclassified_folders(self) -> None:
+        self._create_photo("01 Pictures/_AI_ゴルフ/g1.jpg", "2025-05-03 08:10:00")
+        self._create_photo("01 Pictures/_AI_ゴルフ/2025-05-03_済/done.jpg", "2025-05-03 09:00:00")
+        self._create_photo("01 Pictures/未分類イベント/u1.jpg", "2025-05-03 10:00:00")
+        self._create_photo("01 Pictures/未分類イベント/u2.jpg", "2025-05-03 10:30:00")
+        # 人物フォルダは対象外
+        self._create_photo("カテゴリー別/_AI_人物_太郎/p1.jpg", "2025-05-03 11:00:00")
+
+        folders = cross_event_service.list_cross_folders(self.db, include_videos=False)
+        ai_folders = [f for f in folders if f.get("is_ai_folder")]
+        reg_folders = [f for f in folders if not f.get("is_ai_folder")]
+
+        self.assertEqual(len(ai_folders), 1)
+        self.assertEqual(ai_folders[0]["theme_label"], "ゴルフ")
+        self.assertEqual(ai_folders[0]["sub_event_count"], 1)
+        self.assertTrue(any(f["theme_label"] == "未分類イベント" and f["file_count"] == 2 for f in reg_folders))
+        self.assertFalse(any("_AI_人物_" in f["name"] for f in folders))
+
+    def test_build_cross_events_pulls_unclassified_with_on_demand_exif_and_pull_source(self) -> None:
+        # アンカー 2 枚（ゴルフ）
+        self._create_photo("カテゴリー別/_AI_ゴルフ/g1.jpg", "2025-05-03 08:10:00")
+        self._create_photo("カテゴリー別/_AI_ゴルフ/g2.jpg", "2025-05-03 10:10:00")
+        # 他 _AI_ フォルダの候補（EXIF あり）
+        lunch_ai = self._create_photo("カテゴリー別/_AI_食事/lunch.jpg", "2025-05-03 09:30:00")
+
+        # AI 未分類の画像（file_exif 未登録 & 13桁 Unix ms ファイル名・mtime は別日時）
+        target_ts = datetime.strptime("2025-05-03 09:45:00", "%Y-%m-%d %H:%M:%S").timestamp()
+        unix_ms_name = f"{int(target_ts * 1000)}.jpg"
+        unsorted_path = os.path.join(self.root, "01 Pictures", unix_ms_name)
+        os.makedirs(os.path.dirname(unsorted_path), exist_ok=True)
+        Image.new("RGB", (32, 32), color=(120, 90, 60)).save(unsorted_path, format="JPEG")
+        # mtime をわざと全く別の日時にして、ファイル名/EXIF オンデマンド解析が効くことを検証
+        fake_mtime = datetime.strptime("2026-01-01 00:00:00", "%Y-%m-%d %H:%M:%S").timestamp()
+        os.utime(unsorted_path, (fake_mtime, fake_mtime))
+        self.db.insert_file(unsorted_path, os.path.getsize(unsorted_path), fake_mtime)
+        unsorted_id = self.db.get_file_id_by_path(unsorted_path)
+        assert unsorted_id is not None
+
+        golf_dir = os.path.join(self.root, "カテゴリー別", "_AI_ゴルフ")
+
+        # pull_source="all" → 未分類 + 他 _AI_ の両方が引き寄せられる
+        res_all = cross_event_service.build_cross_events(self.db, golf_dir, pull_source="all")
+        self.assertEqual(len(res_all["events"]), 1)
+        self.assertEqual(set(res_all["events"][0]["companion_file_ids"]), {lunch_ai, unsorted_id})
+
+        # pull_source="unsorted" → AI 未分類のみ
+        res_unsorted = cross_event_service.build_cross_events(self.db, golf_dir, pull_source="unsorted")
+        self.assertEqual(set(res_unsorted["events"][0]["companion_file_ids"]), {unsorted_id})
+
+        # pull_source="ai_only" → 他 _AI_ フォルダのみ
+        res_ai = cross_event_service.build_cross_events(self.db, golf_dir, pull_source="ai_only")
+        self.assertEqual(set(res_ai["events"][0]["companion_file_ids"]), {lunch_ai})
+
 
 if __name__ == "__main__":
     unittest.main()

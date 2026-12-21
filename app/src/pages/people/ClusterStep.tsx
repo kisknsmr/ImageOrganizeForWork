@@ -1,7 +1,7 @@
 import { Spinner } from '../../components/Spinner'
 import type { PeopleExportMode } from '../../types'
 import { isTauri } from '../../utils/env'
-import { pickFolderDialog } from '../../utils/folderDialog'
+import { cleanFolderPath, pickFolderDialog } from '../../utils/folderDialog'
 import type { PeopleVM } from './usePeople'
 
 export function ClusterStep({ vm }: { vm: PeopleVM }) {
@@ -32,126 +32,158 @@ export function ClusterStep({ vm }: { vm: PeopleVM }) {
   return (
     <>
       {totalFaces > 0 && (
-        <div className="card ai-controls-card">
-          <div className="ai-controls-row">
-            <label
-              className="ai-control-item"
-              title="高いほど別人が混ざりにくく、低いほど角度違い・メガネ違いも同一人物にまとまります"
-            >
-              <span>同一人物の厳しさ</span>
-              <input
-                type="range"
-                min={0.3}
-                max={0.6}
-                step={0.02}
-                value={similarity}
-                onChange={(e) => setSimilarity(Number(e.target.value))}
-              />
-              <b>{similarity.toFixed(2)}</b>
-            </label>
+        <div className="card ctrl-deck">
+          {/* ① 顔グルーピング条件 */}
+          <div className="ctrl-section">
+            <div className="ctrl-section-head">
+              <div className="ctrl-section-title-group">
+                <span className="ctrl-step-badge">条件</span>
+                <h3 className="ctrl-section-title">同一人物グルーピング設定</h3>
+              </div>
+              <div className="ctrl-section-tools">
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={busy}
+                  onClick={() => recluster.mutate()}
+                >
+                  {recluster.isPending ? <Spinner size={14} inline /> : null}
+                  この条件で再グルーピング
+                </button>
+                <button
+                  type="button"
+                  className="button ghost"
+                  disabled={busy || checkedPeople.length < 2}
+                  onClick={runMergeChecked}
+                  title="同じ人が複数グループに分かれたとき、両方チェックして 1 人に統合します"
+                >
+                  選択 {checkedPeople.length} 人を統合
+                </button>
+              </div>
+            </div>
 
-            <label className="ai-control-item" title="この回数以上写っている人物だけグループ表示します">
-              <span>最小登場数</span>
-              <select
-                className="input ai-mini-select"
-                value={minFaces}
-                onChange={(e) => setMinFaces(Number(e.target.value))}
+            <div className="ctrl-grid cols-2">
+              <label
+                className="ctrl-field"
+                title="高いほど別人が混ざりにくく、低いほど角度違い・メガネ違いも同一人物にまとまります"
               >
-                <option value={1}>1 枚〜（全員表示）</option>
-                <option value={2}>2 枚〜（標準）</option>
-                <option value={3}>3 枚〜</option>
-                <option value={5}>5 枚〜（主要人物のみ）</option>
-                <option value={10}>10 枚〜</option>
-              </select>
-            </label>
+                <span className="ctrl-field-label">同一人物の判定の厳しさ</span>
+                <div className="ctrl-range-row">
+                  <input
+                    type="range"
+                    min={0.3}
+                    max={0.6}
+                    step={0.02}
+                    value={similarity}
+                    onChange={(e) => setSimilarity(Number(e.target.value))}
+                  />
+                  <span className="ctrl-range-val">{similarity.toFixed(2)}</span>
+                </div>
+              </label>
 
-            <button
-              type="button"
-              className="button secondary"
-              disabled={busy}
-              onClick={() => recluster.mutate()}
-            >
-              {recluster.isPending ? <Spinner size={14} inline /> : null}
-              この条件で再グルーピング
-            </button>
+              <label className="ctrl-field" title="この回数以上写っている人物だけグループ表示します">
+                <span className="ctrl-field-label">表示する最小登場枚数</span>
+                <select
+                  className="input"
+                  value={minFaces}
+                  onChange={(e) => setMinFaces(Number(e.target.value))}
+                >
+                  <option value={1}>1 枚〜（全員表示）</option>
+                  <option value={2}>2 枚〜（標準）</option>
+                  <option value={3}>3 枚〜</option>
+                  <option value={5}>5 枚〜（主要人物のみ）</option>
+                  <option value={10}>10 枚〜</option>
+                </select>
+              </label>
+            </div>
 
-            <label className="ai-check-item">
-              <input
-                type="checkbox"
-                checked={includeIgnored}
-                onChange={(e) => setIncludeIgnored(e.target.checked)}
-              />
-              <span>非表示（通行人）も表示</span>
-            </label>
-
-            <button
-              type="button"
-              className="button ghost"
-              disabled={busy || checkedPeople.length < 2}
-              onClick={runMergeChecked}
-              title="同じ人が複数グループに分かれたとき、両方チェックして 1 人に統合します"
-            >
-              チェックした {checkedPeople.length} 人を統合
-            </button>
+            <div className="ctrl-toggles">
+              <label className={`ctrl-toggle-chip ${includeIgnored ? 'active' : ''}`}>
+                <input
+                  type="checkbox"
+                  checked={includeIgnored}
+                  onChange={(e) => setIncludeIgnored(e.target.checked)}
+                />
+                <span>非表示（通行人）も一覧に出す</span>
+              </label>
+            </div>
           </div>
 
-          <div className="ai-dest-row">
-            <label className="ai-dest-label" htmlFor="people-dest-root">
-              出力先ルート（チェックした人物だけ「{prefix}名前」フォルダへ作成 · 次回走査から自動除外）
-            </label>
-            <div className="row" style={{ flex: 1 }}>
-              <select
-                className="input ai-mode-select"
-                value={exportMode}
-                disabled={busy}
-                onChange={(e) => setExportMode(e.target.value as PeopleExportMode)}
-                aria-label="出力方式"
-              >
-                <option value="hardlink">NTFS ハードリンク（推奨・追加容量 0）</option>
-                <option value="copy">コピー（原本を残す）</option>
-                <option value="move">移動（原本を移動）</option>
-              </select>
+          {/* ② 人物フォルダ出力 */}
+          <div className="ctrl-action-bar">
+            <div className="ctrl-section-head">
+              <div className="ctrl-section-title-group">
+                <span className="ctrl-step-badge action">実行</span>
+                <h3 className="ctrl-section-title">出力先フォルダと人物別出力</h3>
+              </div>
+              <span className="ctrl-dest-hint">
+                チェックした人物だけ「{prefix}名前」フォルダへ作成（次回走査から自動除外）
+              </span>
+            </div>
+
+            <div className="path-action-row">
               <input
                 id="people-dest-root"
                 type="text"
                 className="input"
                 value={destRoot}
-                onChange={(e) => setDestInput(e.target.value)}
+                onChange={(e) => setDestInput(cleanFolderPath(e.target.value))}
                 placeholder="F:\03_Media\00 Album\カテゴリー別"
                 disabled={busy}
+                aria-label="人物フォルダの出力先ルート"
               />
-              {isTauri && (
+              <div className="path-action-btns">
+                {isTauri && (
+                  <button
+                    type="button"
+                    className="button ghost btn-fixed-sm"
+                    disabled={busy}
+                    onClick={async () => {
+                      const picked = await pickFolderDialog(destRoot)
+                      if (picked) setDestInput(picked)
+                    }}
+                  >
+                    参照...
+                  </button>
+                )}
                 <button
                   type="button"
-                  className="button ghost"
-                  disabled={busy}
-                  onClick={async () => {
-                    const picked = await pickFolderDialog()
-                    if (picked) setDestInput(picked)
-                  }}
+                  className="button ghost btn-fixed-sm"
+                  disabled={!destRoot.trim()}
+                  title="出力先フォルダをエクスプローラーで開く"
+                  onClick={() => openInExplorer(destRoot)}
                 >
-                  参照...
+                  開く
                 </button>
-              )}
+              </div>
+            </div>
+
+            <div className="ctrl-exec-row">
+              <label className="ctrl-inline-field">
+                <span className="ctrl-field-label">出力方式</span>
+                <select
+                  className="input"
+                  value={exportMode}
+                  disabled={busy}
+                  onChange={(e) => setExportMode(e.target.value as PeopleExportMode)}
+                  aria-label="出力方式"
+                >
+                  <option value="hardlink">NTFS ハードリンク（推奨・追加容量 0）</option>
+                  <option value="copy">コピー（原本を残す）</option>
+                  <option value="move">移動（原本を移動）</option>
+                </select>
+              </label>
+
               <button
                 type="button"
-                className="button ghost"
-                disabled={!destRoot.trim()}
-                title="出力先フォルダをエクスプローラーで開く"
-                onClick={() => openInExplorer(destRoot)}
-              >
-                フォルダを開く
-              </button>
-              <button
-                type="button"
-                className="button"
+                className="button btn-fixed-primary"
                 disabled={busy || checkedPeople.length === 0 || !destRoot.trim()}
                 onClick={() => runExport(checkedPeople)}
               >
                 {exportMutation.isPending || isPeopleExporting ? <Spinner size={14} inline /> : null}
                 {isPeopleExporting
                   ? `出力中... (${status.data?.percent ?? 0}%)`
-                  : `チェックした ${checkedPeople.length} 人を出力（${checkedPhotoCount.toLocaleString()} 枚）`}
+                  : `選択 ${checkedPeople.length} 人を出力（${checkedPhotoCount.toLocaleString()} 枚）`}
               </button>
             </div>
           </div>

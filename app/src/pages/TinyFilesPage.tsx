@@ -63,7 +63,7 @@ export function TinyFilesPage() {
   return (
     <section className="page wide">
       <header className="page-header">
-        <h2>Tiny Files</h2>
+        <h2>低容量ファイル</h2>
         <p className="page-subtitle">指定サイズ未満の低容量ファイルを抽出し、まとめてゴミ箱へ移動できます。</p>
       </header>
       {/* ツールバーと操作カードはスクロールしても常に見えるようにする */}
@@ -72,10 +72,10 @@ export function TinyFilesPage() {
           <div className="toolbar-group">
             <span className="status-chip">
               <span className="status-dot" />
-              Candidates: {items.length}
-              {tiny.data?.truncated ? ` / ${tiny.data.available}` : ''}
+              候補 {items.length.toLocaleString()} 件
+              {tiny.data?.truncated ? ` / ${tiny.data.available.toLocaleString()}` : ''}
             </span>
-            <span className="muted">Selected: {selectedIds.length}</span>
+            <span className="muted">選択 {selectedIds.length} 件</span>
           </div>
           <div className="toolbar-group">
             <ViewControls

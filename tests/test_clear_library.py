@@ -94,6 +94,37 @@ class TestClearScanRecords(unittest.TestCase):
         result = self.db.clear_scan_records(None)
         self.assertEqual(result, {"deleted": 0, "kept_trash": 0})
 
+    def test_clears_ai_embeddings_faces_people_exif_and_root_path(self):
+        _, fid_a = self._add(self.lib_a, "a.jpg")
+        _, fid_b = self._add(self.lib_b, "b.jpg")
+        self.db.set_setting("root_path", self.lib_a)
+        self.db.save_embeddings_batch([(fid_a, "clip", 4, b"\x00" * 16), (fid_b, "clip", 4, b"\x00" * 16)])
+        self.db.save_face_scan_batch("face", [(fid_a, 1), (fid_b, 1)], [
+            (fid_a, 0.1, 0.1, 0.2, 0.2, 0.9, b"\x00" * 16),
+            (fid_b, 0.1, 0.1, 0.2, 0.2, 0.9, b"\x00" * 16),
+        ])
+        self.db.save_file_exif_batch([(fid_a, 1700000000.0, "exif", 35.0, 139.0)])
+        with self.db.lock:
+            cur = self.db.conn.execute("INSERT INTO people (name, is_named, ignored, created_at) VALUES ('Aさん', 1, 0, 1.0)")
+            pid_a = cur.lastrowid
+            cur2 = self.db.conn.execute("INSERT INTO people (name, is_named, ignored, created_at) VALUES ('Bさん', 1, 0, 1.0)")
+            pid_b = cur2.lastrowid
+            self.db.conn.execute("UPDATE faces SET person_id = ? WHERE file_id = ?", (pid_a, fid_a))
+            self.db.conn.execute("UPDATE faces SET person_id = ? WHERE file_id = ?", (pid_b, fid_b))
+            self.db.conn.commit()
+
+        # lib_a のみリセット → lib_a の AI/顔/人物/EXIF と root_path は消え、lib_b は残る
+        res = self.db.clear_scan_records(self.lib_a)
+        self.assertEqual(res["deleted"], 1)
+        self.assertIsNone(self.db.get_setting("root_path"))
+        with self.db.lock:
+            self.assertEqual(self.db.conn.execute("SELECT COUNT(*) FROM file_embeddings").fetchone()[0], 1)
+            self.assertEqual(self.db.conn.execute("SELECT COUNT(*) FROM faces").fetchone()[0], 1)
+            self.assertEqual(self.db.conn.execute("SELECT COUNT(*) FROM face_scans").fetchone()[0], 1)
+            self.assertEqual(self.db.conn.execute("SELECT COUNT(*) FROM file_exif").fetchone()[0], 0)
+            remaining_people = [r[0] for r in self.db.conn.execute("SELECT name FROM people").fetchall()]
+            self.assertEqual(remaining_people, ["Bさん"])
+
 
 if __name__ == '__main__':
     unittest.main()

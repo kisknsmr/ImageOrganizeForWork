@@ -136,3 +136,16 @@ class CrossEventApplyRequest(BaseModel):
     target_folder: str = Field(..., min_length=1)
     companion_mode: Literal["hardlink", "move", "copy"] = "hardlink"
     events: list[CrossEventApplyItem] = Field(..., min_length=1)
+
+
+class AiReviewCancelFilesRequest(BaseModel):
+    file_ids: list[int] = Field(..., min_length=1)
+    fallback_folder: Optional[str] = None
+    use_root_fallback: bool = True
+
+
+class AiReviewCancelFolderRequest(BaseModel):
+    folder_path: str = Field(..., min_length=1)
+    fallback_folder: Optional[str] = None
+    use_root_fallback: bool = True
+    include_videos: bool = True

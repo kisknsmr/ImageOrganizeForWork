@@ -1,130 +1,168 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../api/client'
 import type { PreprocessMode } from '../types'
 import { isTauri } from '../utils/env'
-
-async function pickFolderDialog(): Promise<string | null> {
-  if (!isTauri) return null
-  const { open } = await import('@tauri-apps/plugin-dialog')
-  const selected = await open({ directory: true, multiple: false })
-  if (typeof selected === 'string') return selected
-  return null
-}
+import { cleanFolderPath, pickFolderDialog } from '../utils/folderDialog'
+import { Spinner } from './Spinner'
+import { getApiErrorMessage, useToast } from './useToast'
 
 type FolderPickerProps = {
   value: string
   onChange: (value: string) => void
   disabled?: boolean
   label?: string
-  /**
-   * 件数を数える基準。実行する処理と揃える必要がある。
-   *   scan       … 取込対象（対応拡張子のみ／カテゴリフォルダの中も含む）
-   *   preprocess … 振り分け対象（全拡張子／カテゴリフォルダの外だけ）
-   * ずれると「見つかった件数」と処理結果の件数が食い違って見える。
-   */
   countMode?: 'scan' | 'preprocess'
-  /** countMode='preprocess' のときの走査モード。件数は実行時と同じ基準で数える */
   preprocessMode?: PreprocessMode
-  /** countMode='scan' のときに動画も含めてカウントするか（既定 false = 写真のみ） */
   includeVideos?: boolean
+  onValidChange?: (valid: boolean | null) => void
 }
 
 /**
- * フォルダパス入力 + OSフォルダ選択ダイアログ + 選択直後のファイル数プレビュー。
- * ImportPanel / PreprocessPage で共通利用する。
+ * 固定トラック構成のフォルダ選択コンポーネント。
+ * 入力欄が横幅いっぱいに伸び、「参照...」「開く」ボタンの横位置がズレない。
  */
 export function FolderPicker({
   value,
   onChange,
   disabled,
-  label = 'Selected Folder',
+  label = '対象フォルダ',
   countMode = 'scan',
   preprocessMode = 'incremental',
   includeVideos = false,
+  onValidChange,
 }: FolderPickerProps) {
-  const [checkedPath, setCheckedPath] = useState('')
-  const enabled = checkedPath.trim().length > 0
+  const toast = useToast()
+  const cleaned = cleanFolderPath(value)
+  const [debouncedPath, setDebouncedPath] = useState(cleaned)
 
-  // フォルダ選択直後・入力確定時にファイル数を先に表示する（実際の処理はまだ行わない）
+  useEffect(() => {
+    const delay = cleaned === '' ? 0 : 320
+    const timer = window.setTimeout(() => setDebouncedPath(cleaned), delay)
+    return () => window.clearTimeout(timer)
+  }, [cleaned])
+
+  const enabled = debouncedPath.length > 0
+
   const scanCheck = useQuery({
-    queryKey: ['scanCheck', checkedPath, includeVideos],
-    queryFn: () => api.scanCheck(checkedPath, includeVideos),
+    queryKey: ['scanCheck', debouncedPath, includeVideos],
+    queryFn: () => api.scanCheck(debouncedPath, includeVideos),
     enabled: enabled && countMode === 'scan',
   })
   const preprocessCheck = useQuery({
-    queryKey: ['preprocessCheck', checkedPath, preprocessMode],
-    queryFn: () => api.preprocessCheck(checkedPath, preprocessMode),
+    queryKey: ['preprocessCheck', debouncedPath, preprocessMode],
+    queryFn: () => api.preprocessCheck(debouncedPath, preprocessMode),
     enabled: enabled && countMode === 'preprocess',
   })
   const check = countMode === 'preprocess' ? preprocessCheck : scanCheck
 
+  const isUpToDate = enabled && debouncedPath === cleaned && !check.isFetching
+  const isValid = isUpToDate ? (check.data?.valid ?? null) : null
+
+  useEffect(() => {
+    onValidChange?.(isValid)
+  }, [isValid, onValidChange])
+
   const handlePickFolder = async () => {
-    const path = await pickFolderDialog()
-    if (path) {
-      onChange(path)
-      setCheckedPath(path)
+    try {
+      const path = await pickFolderDialog(cleaned)
+      if (path) {
+        onChange(path)
+        setDebouncedPath(path)
+      }
+    } catch (err) {
+      toast.error(getApiErrorMessage(err), 'フォルダ選択ダイアログを開けませんでした')
     }
   }
 
-  const confirmPath = () => {
-    if (value.trim()) setCheckedPath(value.trim())
+  const handleOpenFolder = () => {
+    if (!cleaned) return
+    api
+      .openFolder(cleaned)
+      .catch((err) => toast.error(getApiErrorMessage(err), 'フォルダを開けませんでした'))
   }
 
   return (
-    <>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       <label className="label" htmlFor="root-path">
         {label}
       </label>
-      <div className="row">
+      <div className="path-action-row">
         <input
           id="root-path"
           className="input"
           value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onBlur={confirmPath}
+          onChange={(e) => onChange(cleanFolderPath(e.target.value))}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') confirmPath()
+            if (e.key === 'Enter') setDebouncedPath(cleaned)
           }}
-          placeholder="D:/Pictures"
+          placeholder="例: F:\03_Media\00 Album"
           disabled={disabled}
         />
-        {isTauri && (
+        <div className="path-action-btns">
+          {isTauri && (
+            <button
+              className="button secondary btn-fixed-sm"
+              type="button"
+              onClick={() => void handlePickFolder()}
+              disabled={disabled}
+              title="OS のフォルダ選択ダイアログから選ぶ"
+            >
+              参照...
+            </button>
+          )}
           <button
-            className="button ghost"
+            className="button ghost btn-fixed-sm"
             type="button"
-            onClick={handlePickFolder}
-            disabled={disabled}
-            title="フォルダを選択"
+            onClick={handleOpenFolder}
+            disabled={!cleaned || isValid === false}
+            title="このフォルダをエクスプローラーで開く"
           >
-            参照...
+            開く
           </button>
-        )}
+        </div>
       </div>
-      {checkedPath && (
-        <p className="muted">
-          {check.isFetching ? 'ファイル数を確認中...' : null}
-          {!check.isFetching && check.data && !check.data.valid ? 'フォルダが見つかりません' : null}
-          {!check.isFetching && preprocessCheck.data?.valid && countMode === 'preprocess'
-            ? `走査 ${preprocessCheck.data.all_files.toLocaleString()} 件` +
-              ` ／ 振り分け対象 ${preprocessCheck.data.total.toLocaleString()} 件` +
-              `（未振り分け ${preprocessCheck.data.unsorted.toLocaleString()}` +
-              (preprocessCheck.data.misplaced > 0
-                ? ` ・要見直し ${preprocessCheck.data.misplaced.toLocaleString()}`
-                : '') +
-              `／画像 ${preprocessCheck.data.pictures.toLocaleString()} ・ ` +
-              `動画 ${preprocessCheck.data.movies.toLocaleString()} ・ ` +
-              `その他 ${preprocessCheck.data.others.toLocaleString()}）` +
-              ` ／ 対応不要 ${preprocessCheck.data.already_sorted.toLocaleString()} 件`
-            : null}
-          {!check.isFetching && scanCheck.data?.valid && countMode === 'scan'
-            ? `${scanCheck.data.disk_count.toLocaleString()}件のファイルが見つかりました` +
-              (scanCheck.data.total > 0
-                ? `（登録済み${scanCheck.data.total.toLocaleString()}件 / 未解析${scanCheck.data.unprocessed.toLocaleString()}件）`
-                : '')
-            : null}
-        </p>
-      )}
-    </>
+
+      {/* ステータス行に最小高さを確保し、確認中⇔完了の切替でカード高さが跳ねないようにする */}
+      <p className="muted md-body-small" style={{ minHeight: 20 }}>
+        {!cleaned ? (
+          '「参照...」からフォルダを選ぶか、パスを貼り付けてください（両端の引用符は自動除去されます）。'
+        ) : !isUpToDate || check.isFetching ? (
+          <>
+            <Spinner size={12} inline /> フォルダと対象ファイル数を確認中...
+          </>
+        ) : check.isError ? (
+          <span style={{ color: 'var(--discard)' }}>
+            確認エラー: {getApiErrorMessage(check.error)}
+          </span>
+        ) : check.data && !check.data.valid ? (
+          <span style={{ color: 'var(--discard)' }}>
+            ✕ フォルダが見つかりません（パスを確認するか「参照...」から選んでください）
+          </span>
+        ) : preprocessCheck.data?.valid && countMode === 'preprocess' ? (
+          <>
+            <span style={{ color: 'var(--keep)' }}>✓ 確認済み</span> · 全{' '}
+            <b>{preprocessCheck.data.all_files.toLocaleString()}</b> 件 ／ 振り分け対象{' '}
+            <b>{preprocessCheck.data.total.toLocaleString()}</b> 件（画像{' '}
+            {preprocessCheck.data.pictures.toLocaleString()} ・ 動画{' '}
+            {preprocessCheck.data.movies.toLocaleString()} ・ その他{' '}
+            {preprocessCheck.data.others.toLocaleString()}） ／ 振分済み{' '}
+            {preprocessCheck.data.already_sorted.toLocaleString()} 件
+          </>
+        ) : scanCheck.data?.valid && countMode === 'scan' ? (
+          <>
+            <span style={{ color: 'var(--keep)' }}>✓ 確認済み</span> · 対象ファイル{' '}
+            <b>{scanCheck.data.disk_count.toLocaleString()}</b> 件
+            {scanCheck.data.total > 0
+              ? `（登録済み ${scanCheck.data.total.toLocaleString()} 件` +
+                ((scanCheck.data.new_on_disk ?? 0) > 0
+                  ? ` / 未取込 +${(scanCheck.data.new_on_disk ?? 0).toLocaleString()} 件`
+                  : '') +
+                ` / 未解析 ${scanCheck.data.unprocessed.toLocaleString()} 件）`
+              : '（新規取り込み対象）'}
+          </>
+        ) : null}
+      </p>
+    </div>
   )
 }

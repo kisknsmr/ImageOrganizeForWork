@@ -1,15 +1,15 @@
 /* ---------------------------------------------------------------------
- * 7. triage stage（M3 ライトテーブル・スタンプ・フィルムストリップ・キーバー）
+ * 7. triage stage（固定高さライトテーブルで縦横写真切替時のガタつきを根絶）
  * ------------------------------------------------------------------- */
 
 .triage-page {
-  padding-top: 10px;
+  padding-top: 14px;
 }
 
 .triage-single {
-  max-width: 1180px;
+  max-width: 1140px;
   width: 100%;
-  margin: 0;
+  margin: 0 auto;
 }
 
 .triage-main {
@@ -20,7 +20,7 @@
 }
 
 .triage-empty {
-  min-height: 220px;
+  min-height: 280px;
 }
 
 .triage-empty-body {
@@ -29,72 +29,91 @@
   align-items: center;
   gap: 8px;
   text-align: center;
+  max-width: 540px;
 }
 
 .triage-stage {
   position: relative;
-  padding: 14px 18px 12px;
+  padding: 12px 16px;
   overflow: hidden;
-  border-radius: var(--md-shape-lg);
+  border-radius: var(--md-shape-md);
   background: var(--panel);
   border: 1px solid var(--line);
-  box-shadow: var(--md-elevation-2);
+  box-shadow: var(--md-elevation-1);
 }
 
+/* 1行固定ヘッダー: ファイル名長やスコア有無で高さが変わらない */
 .stage-head {
-  position: relative;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 12px;
+  height: 40px;
   margin-bottom: 10px;
 }
 
 .stage-head-info {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .stage-head-fname {
-  font-size: 15px;
+  font-size: 0.96rem;
   font-weight: 600;
+  line-height: 1.3;
   color: var(--ink);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .stage-head-path {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 0.74rem;
+  line-height: 1.25;
   color: var(--ink-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 48ch;
 }
 
-.stage-head-spacer {
-  flex: 1;
+.stage-head-metrics {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .stage-counter {
-  font-size: 13px;
+  font-size: 0.86rem;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  min-width: 118px;
+  text-align: right;
 }
 
 .stage-counter b {
   color: var(--amber);
-  font-size: 16px;
+  font-size: 1.05rem;
   font-weight: 700;
 }
 
+/* 固定高さライトテーブル: 縦写真・横写真を切り替えても下のキーバーが 1px も動かない */
 .light-table {
   position: relative;
   display: flex;
+  align-items: center;
   justify-content: center;
+  width: 100%;
+  height: clamp(240px, calc(100dvh - 385px), 580px);
   padding: 10px;
-  border-radius: var(--md-shape-md);
+  border-radius: var(--md-shape-sm);
   background: var(--sunken);
   border: 1px solid var(--line);
+  overflow: hidden;
 }
 
 .light-table.is-zoomed {
@@ -102,23 +121,16 @@
 }
 
 .light-table-glow {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 66%;
-  height: 70%;
-  border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgba(232, 163, 61, 0.14) 0%, transparent 72%);
-  filter: blur(26px);
-  pointer-events: none;
+  display: none;
 }
 
 .photo-frame {
   position: relative;
-  display: inline-flex;
+  display: flex;
+  align-items: center;
   justify-content: center;
-  max-width: 100%;
+  width: 100%;
+  height: 100%;
 }
 
 .triage-image {
@@ -126,12 +138,13 @@
   z-index: 1;
   display: block;
   max-width: 100%;
-  max-height: clamp(220px, 37dvh, 520px);
+  max-height: 100%;
   width: auto;
+  height: auto;
   object-fit: contain;
   border-radius: var(--md-shape-xs);
   background: #0b0907;
-  box-shadow: var(--md-elevation-3);
+  box-shadow: var(--md-elevation-2);
   cursor: zoom-in;
   transition: transform 0.16s var(--md-ease-standard);
 }
@@ -144,24 +157,24 @@
 
 .triage-stamp {
   position: absolute;
-  top: 16px;
-  right: 18px;
+  top: 14px;
+  right: 16px;
   z-index: 3;
   pointer-events: none;
   font-weight: 700;
-  letter-spacing: 0.16em;
-  font-size: 16px;
+  letter-spacing: 0.14em;
+  font-size: 1rem;
   padding: 4px 12px;
   border: 2px solid currentColor;
   border-radius: var(--md-shape-xs);
   transform: rotate(6deg);
-  animation: ps-stamp-in 0.2s var(--md-ease-standard) forwards;
+  animation: ps-stamp-in 0.18s var(--md-ease-standard) forwards;
 }
 
 @keyframes ps-stamp-in {
   0% {
     opacity: 0;
-    transform: rotate(6deg) scale(1.3);
+    transform: rotate(6deg) scale(1.24);
   }
   100% {
     opacity: 1;
@@ -171,29 +184,31 @@
 
 .triage-stamp.keep {
   color: var(--keep);
-  background: rgba(14, 30, 19, 0.72);
+  background: rgba(14, 30, 19, 0.78);
 }
 
 .triage-stamp.discard {
   color: var(--discard);
-  background: rgba(46, 17, 14, 0.72);
+  background: rgba(46, 17, 14, 0.78);
 }
 
 .triage-stamp.skip {
   color: var(--skip);
-  background: rgba(44, 35, 12, 0.72);
+  background: rgba(44, 35, 12, 0.78);
 }
 
 .photo-meta {
-  position: relative;
   display: flex;
-  gap: 16px;
-  flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
-  margin-top: 9px;
-  font-size: 11.5px;
+  gap: 16px;
+  height: 24px;
+  margin-top: 8px;
+  font-size: 0.78rem;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .photo-meta b {
@@ -203,22 +218,23 @@
 
 .keybar {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 
 .key-pad {
   border: 1px solid transparent;
   border-radius: var(--md-shape-md);
-  padding: 9px 10px;
+  padding: 8px 10px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 3px;
-  min-height: 62px;
+  height: 64px;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  font-size: 13px;
+  letter-spacing: 0.06em;
+  font-size: 0.88rem;
   cursor: pointer;
   box-shadow: var(--md-elevation-1);
   transition:
@@ -229,18 +245,18 @@
 }
 
 .key-pad small {
-  font-size: 11px;
+  font-size: 0.74rem;
   font-weight: 500;
   letter-spacing: 0.02em;
-  opacity: 0.78;
+  opacity: 0.8;
 }
 
 .key-cap {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 0.74rem;
   font-weight: 700;
-  width: 26px;
-  height: 24px;
+  width: 24px;
+  height: 20px;
   display: grid;
   place-items: center;
   border-radius: var(--md-shape-xs);
@@ -298,7 +314,7 @@
 }
 
 .film-wrap {
-  padding: 9px 12px;
+  padding: 8px 12px;
   border-radius: var(--md-shape-md);
   background: var(--panel);
   border: 1px solid var(--line);
@@ -309,15 +325,13 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 11px;
-  letter-spacing: 0.08em;
+  font-size: 0.76rem;
   color: var(--ink-3);
   font-weight: 600;
-  margin: 0 2px 6px;
+  margin: 0 2px 5px;
 }
 
 .film-label span:last-child {
-  letter-spacing: 0.02em;
   font-weight: 500;
 }
 
@@ -325,18 +339,22 @@
   background: var(--sunken);
   border: 1px solid var(--line);
   border-radius: var(--md-shape-sm);
-  padding: 6px 8px;
+  padding: 5px 7px;
+  height: 68px;
 }
 
 .film-frames {
   display: flex;
   gap: 8px;
   overflow-x: auto;
+  height: 100%;
+  align-items: center;
 }
 
 .film-frame {
   flex: none;
-  width: 98px;
+  width: 92px;
+  height: 54px;
   border-radius: var(--md-shape-xs);
   overflow: hidden;
   position: relative;
@@ -344,26 +362,25 @@
   padding: 0;
   background: #0b0907;
   cursor: pointer;
-  transition: border-color var(--md-duration-short) ease, transform 80ms ease;
+  transition: border-color var(--md-duration-short) ease;
 }
 
 .film-frame:hover {
   border-color: var(--amber);
-  transform: translateY(-1px);
 }
 
 .film-frame img {
   display: block;
   width: 100%;
-  height: 58px;
+  height: 100%;
   object-fit: cover;
-  opacity: 0.9;
+  opacity: 0.92;
 }
 
 .film-frame .frame-no {
   position: absolute;
   left: 5px;
-  bottom: 3px;
+  bottom: 2px;
   font-size: 10px;
   font-family: var(--font-mono);
   color: #fff;
@@ -377,26 +394,26 @@
 
 .film-frame .next-tag {
   position: absolute;
-  top: 4px;
-  right: 4px;
+  top: 3px;
+  right: 3px;
   font-size: 9px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   background: var(--amber);
   color: var(--md-on-primary);
   border-radius: 3px;
-  padding: 1px 5px;
+  padding: 1px 4px;
 }
 
 .triage-foot {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .triage-hint {
-  font-size: 12px;
+  font-size: 0.8rem;
   color: var(--ink-3);
   margin-left: auto;
 }

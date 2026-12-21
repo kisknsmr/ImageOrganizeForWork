@@ -129,8 +129,6 @@ def apply_category_plan(
                     f"（{processed:,} / {total_files:,} 件）"
                 )
 
-        if moved > 0:
-            db.record_custom_category(folder_name)
         total_moved += moved
         total_failed.extend(failed)
         folder_results.append(

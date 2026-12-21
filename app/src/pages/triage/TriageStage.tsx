@@ -59,8 +59,8 @@ export function TriageStage({ vm }: { vm: TriageVM }) {
               </p>
               <p className="muted">
                 {totalCount === 0
-                  ? '「分ける」→「ライブラリ取込・解析」から対象フォルダをスキャンしてください。'
-                  : 'ギャラリーや掃除タブで最終確認・ゴミ箱整理を進められます。'}
+                  ? 'ホーム（対象フォルダ）または画面上部の「変更」から対象フォルダを取り込んでください。'
+                  : 'ギャラリーや掃除・品質メニューで最終確認・ゴミ箱整理を進められます。'}
               </p>
               <div className="row" style={{ justifyContent: 'center', marginTop: 8 }}>
                 {totalCount === 0 ? (
@@ -81,26 +81,29 @@ export function TriageStage({ vm }: { vm: TriageVM }) {
           <>
             <header className="stage-head">
               <div className="stage-head-info">
-                <div className="stage-head-fname">{current.filename}</div>
+                <div className="stage-head-fname" title={current.filename}>
+                  {current.filename}
+                </div>
                 <div className="stage-head-path" title={current.path}>
                   {current.path}
                 </div>
               </div>
-              <div className="stage-head-spacer" />
-              {typeof current.quality_score === 'number' && (
-                <span className="status-chip">
-                  品質 <b>{current.quality_score.toFixed(2)}</b>
+              <div className="stage-head-metrics">
+                {typeof current.quality_score === 'number' && (
+                  <span className="status-chip">
+                    品質 <b>{current.quality_score.toFixed(2)}</b>
+                  </span>
+                )}
+                {typeof current.blur_score === 'number' && (
+                  <span className="status-chip">
+                    ぼけ <b>{Math.round(current.blur_score)}</b>
+                  </span>
+                )}
+                <span className="stage-counter">
+                  <b>{(triagedCount + 1).toLocaleString()}</b> 枚目 / 残り{' '}
+                  <span>{remainingTotal.toLocaleString()}</span>
                 </span>
-              )}
-              {typeof current.blur_score === 'number' && (
-                <span className="status-chip">
-                  ぼけ <b>{Math.round(current.blur_score)}</b>
-                </span>
-              )}
-              <span className="stage-counter">
-                <b>{(triagedCount + 1).toLocaleString()}</b> 枚目 / 残り{' '}
-                <span>{remainingTotal.toLocaleString()}</span>
-              </span>
+              </div>
             </header>
 
             <div className={`light-table ${zoomed ? 'is-zoomed' : ''}`}>

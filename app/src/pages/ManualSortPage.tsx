@@ -116,7 +116,7 @@ export function ManualSortPage() {
   return (
     <section className="page wide">
       <header className="page-header">
-        <h2>Manual Sort</h2>
+        <h2>手動仕分け</h2>
         <p className="page-subtitle">選択した画像を任意フォルダへ移動、またはゴミ箱へまとめて送れます。サムネをドラッグでフォルダへ直接移動できます。</p>
       </header>
       {/* ツールバーと操作カードはスクロールしても常に見えるようにする */}
@@ -127,8 +127,8 @@ export function ManualSortPage() {
               <span className="status-dot" />
               {rangeStart}-{rangeEnd} / {total}
             </span>
-            <span className="muted">Page {page} / {totalPages}</span>
-            <span className="muted">Selected: {selectedIds.length}</span>
+            <span className="muted">{page} / {totalPages} ページ</span>
+            <span className="muted">選択 {selectedIds.length} 件</span>
           </div>
           <div className="toolbar-group">
             <ViewControls
@@ -156,7 +156,7 @@ export function ManualSortPage() {
                 setSelectedIds([])
               }}
             >
-              Prev
+              前へ
             </button>
             <button
               className="button secondary"
@@ -166,7 +166,7 @@ export function ManualSortPage() {
                 setSelectedIds([])
               }}
             >
-              Next
+              次へ
             </button>
           </div>
         </div>

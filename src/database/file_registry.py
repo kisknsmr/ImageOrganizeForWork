@@ -46,9 +46,12 @@ class FileRegistryMixin(DatabaseBase):
                 for i in range(0, len(paths_list), config.BATCH_SIZE_DELETE):
                     chunk = paths_list[i:i + config.BATCH_SIZE_DELETE]
                     placeholders = ','.join('?' for _ in chunk)
-                    c.execute(
-                        f"DELETE FROM thumbnails WHERE file_id IN (SELECT id FROM files WHERE path IN ({placeholders}))",
-                        chunk)
+                    id_subq = f"SELECT id FROM files WHERE path IN ({placeholders})"
+                    c.execute(f"DELETE FROM thumbnails WHERE file_id IN ({id_subq})", chunk)
+                    c.execute(f"DELETE FROM file_embeddings WHERE file_id IN ({id_subq})", chunk)
+                    c.execute(f"DELETE FROM faces WHERE file_id IN ({id_subq})", chunk)
+                    c.execute(f"DELETE FROM face_scans WHERE file_id IN ({id_subq})", chunk)
+                    c.execute(f"DELETE FROM file_exif WHERE file_id IN ({id_subq})", chunk)
                     c.execute(f"DELETE FROM files WHERE path IN ({placeholders})", chunk)
                 self.conn.commit()
             except sqlite3.Error as e:
@@ -240,14 +243,41 @@ class FileRegistryMixin(DatabaseBase):
                         continue
                     target_ids.append(fid)
 
-                # SQLite の変数上限を避けるため分割して削除する
+                # SQLite の変数上限を避けるため分割して関連キャッシュ（AI・顔・EXIF・サムネ）ごと削除する
                 for start in range(0, len(target_ids), config.BATCH_SIZE_DELETE):
                     chunk = target_ids[start:start + config.BATCH_SIZE_DELETE]
                     placeholders = ",".join("?" for _ in chunk)
                     self.conn.execute(
                         f"DELETE FROM thumbnails WHERE file_id IN ({placeholders})", chunk)
                     self.conn.execute(
+                        f"DELETE FROM file_embeddings WHERE file_id IN ({placeholders})", chunk)
+                    self.conn.execute(
+                        f"DELETE FROM faces WHERE file_id IN ({placeholders})", chunk)
+                    self.conn.execute(
+                        f"DELETE FROM face_scans WHERE file_id IN ({placeholders})", chunk)
+                    self.conn.execute(
+                        f"DELETE FROM file_exif WHERE file_id IN ({placeholders})", chunk)
+                    self.conn.execute(
                         f"DELETE FROM files WHERE id IN ({placeholders})", chunk)
+
+                # 顔レコードが 0 件になった人物グループも掃除する
+                if target_ids:
+                    self.conn.execute(
+                        "DELETE FROM people WHERE id NOT IN "
+                        "(SELECT DISTINCT person_id FROM faces WHERE person_id IS NOT NULL)"
+                    )
+
+                # 現在のライブラリ（または全記録）をクリアしたときは root_path 設定も未設定に戻す
+                cur_root_row = self.conn.execute(
+                    "SELECT value FROM settings WHERE key = 'root_path'"
+                ).fetchone()
+                cur_root = cur_root_row[0] if cur_root_row else None
+                if root_path is None:
+                    self.conn.execute("DELETE FROM settings WHERE key = 'root_path'")
+                elif cur_root and os.path.normcase(os.path.normpath(cur_root)) == os.path.normcase(
+                    os.path.normpath(root_path)
+                ):
+                    self.conn.execute("DELETE FROM settings WHERE key = 'root_path'")
 
                 self.conn.commit()
                 logger.info(

@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { CrossEventPanel } from '../components/CrossEventPanel'
 import { useAiOrganize } from './ai-organize/useAiOrganize'
 import { EmbedStep } from './ai-organize/EmbedStep'
@@ -19,34 +20,39 @@ export function AiOrganizePage() {
             写真の中身をローカル AI で解析し、ゴルフ・食事・旅行などの多いテーマや未知のまとまりを自動でカテゴリーフォルダ候補化します。
           </p>
         </div>
-        <div className="view-mode-group" role="tablist" aria-label="分類方式">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'ai'}
-            className={`view-mode-button ${tab === 'ai' ? 'active' : ''}`}
-            onClick={() => setTab('ai')}
-          >
-            AI カテゴリー自動発見
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'cross'}
-            className={`view-mode-button ${tab === 'cross' ? 'active' : ''}`}
-            onClick={() => setTab('cross')}
-          >
-            イベント深掘り（クロス）
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'time'}
-            className={`view-mode-button ${tab === 'time' ? 'active' : ''}`}
-            onClick={() => setTab('time')}
-          >
-            日時イベントまとめ
-          </button>
+        <div className="row">
+          <div className="view-mode-group" role="tablist" aria-label="分類方式">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'ai'}
+              className={`view-mode-button ${tab === 'ai' ? 'active' : ''}`}
+              onClick={() => setTab('ai')}
+            >
+              AI カテゴリー自動発見
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'cross'}
+              className={`view-mode-button ${tab === 'cross' ? 'active' : ''}`}
+              onClick={() => setTab('cross')}
+            >
+              イベント深掘り（クロス）
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'time'}
+              className={`view-mode-button ${tab === 'time' ? 'active' : ''}`}
+              onClick={() => setTab('time')}
+            >
+              日時イベントまとめ
+            </button>
+          </div>
+          <Link to="/ai-review" className="button secondary">
+            分類結果を確認・戻す
+          </Link>
         </div>
       </header>
 

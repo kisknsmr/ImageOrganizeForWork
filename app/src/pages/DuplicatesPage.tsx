@@ -134,14 +134,14 @@ export function DuplicatesPage() {
   return (
     <section className="page wide">
       <header className="page-header">
-        <h2>Duplicates</h2>
+        <h2>重複ファイル</h2>
         <p className="page-subtitle">同一ハッシュの画像グループを確認し、不要ファイルを一括でゴミ箱や任意のフォルダへ移動します。</p>
       </header>
       <div className="toolbar">
         <div className="toolbar-group">
           <span className="status-chip">
             <span className="status-dot" />
-            {duplicates.data?.groups.length ?? 0} groups
+            {(duplicates.data?.groups.length ?? 0).toLocaleString()} グループ
           </span>
         </div>
         <div className="toolbar-group">
@@ -230,7 +230,7 @@ export function DuplicatesPage() {
                   >
                     <span className="group-item-title mono">{group.hash.slice(0, 16)}</span>
                     <span className="group-item-meta">
-                      {group.count} files · {formatFileSize(group.size)}
+                      {group.count} 件 · {formatFileSize(group.size)}
                     </span>
                   </button>
                 ))}

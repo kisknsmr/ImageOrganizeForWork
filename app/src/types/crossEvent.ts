@@ -16,7 +16,10 @@ export type CrossFolderCandidate = {
   path: string
   file_count: number
   sub_event_count: number
+  is_ai_folder?: boolean
 }
+
+export type CrossPullSource = 'all' | 'unsorted' | 'ai_only'
 
 export type CrossFoldersResponse = {
   folders: CrossFolderCandidate[]

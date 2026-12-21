@@ -1,26 +1,71 @@
 /* ---------------------------------------------------------------------
- * 13. Cross-Event Deep Dive (Phase 3)
+ * 13. Cross-Event Deep Dive (Phase 3 — Fixed Slot Cards)
  * ------------------------------------------------------------------- */
+
+.cross-folder-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cross-folder-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cross-folder-group-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ink-3);
+  letter-spacing: 0.03em;
+}
 
 .cross-folder-chips {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
+.cross-exif-notice {
+  margin: 0;
+  padding: 8px 11px;
+  border-radius: var(--md-shape-sm);
+  background: var(--md-warning-container);
+  border: 1px solid rgba(232, 163, 61, 0.28);
+  color: var(--md-on-warning-container);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
 .cross-section-label {
-  font-size: 11.5px;
+  font-size: 0.78rem;
   font-weight: 600;
   color: var(--ink-3);
   letter-spacing: 0.01em;
+}
+
+/* イベント時刻バッジは常に全文表示し、場所バッジのみ省略可にする */
+.cross-event-card .ai-cat-check {
+  gap: 5px;
+}
+
+.cross-event-card .ai-badge-builtin {
+  flex-shrink: 0;
+}
+
+.cross-event-card .ai-badge-custom,
+.cross-event-card .ai-badge-cluster {
+  min-width: 0;
+  flex: 0 1 auto;
 }
 
 .cross-companion-box {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-top: 4px;
+  margin-top: auto;
   padding: 10px;
   border-radius: var(--md-shape-sm);
   background: var(--bg-2);
@@ -42,7 +87,7 @@
 .cross-source-pills {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex-wrap: wrap;
 }
 
@@ -52,8 +97,44 @@
   background: var(--raised);
   border: 1px solid var(--line);
   color: var(--ink-2);
-  font-size: 10.5px;
+  font-size: 0.72rem;
   font-variant-numeric: tabular-nums;
+}
+
+.cross-comp-wrap {
+  position: relative;
+  aspect-ratio: 1 / 1;
+}
+
+.cross-comp-wrap > .ai-mini-thumb {
+  width: 100%;
+  height: 100%;
+}
+
+.cross-comp-toggle {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  z-index: 3;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid rgba(255, 232, 198, 0.25);
+  border-radius: 4px;
+  background: rgba(14, 12, 10, 0.82);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.cross-comp-toggle:hover {
+  background: var(--discard-deep);
+  color: #ffdad5;
+  border-color: var(--discard);
 }
 
 .cross-comp-thumb {
@@ -77,8 +158,8 @@
   max-width: calc(100% - 6px);
   padding: 0 4px;
   border-radius: 3px;
-  font-size: 9px;
-  background: rgba(12, 10, 8, 0.82);
+  font-size: 0.64rem;
+  background: rgba(12, 10, 8, 0.84);
   color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
@@ -92,6 +173,6 @@
   place-items: center;
   background: rgba(12, 10, 8, 0.62);
   color: var(--discard);
-  font-size: 11px;
+  font-size: 0.76rem;
   font-weight: 700;
 }

@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------------------
- * 2. content region / view tabs / page header / toolbar
+ * 2. content region / container query root / page shell / toolbar
  * ------------------------------------------------------------------- */
 
 .content {
@@ -9,60 +9,17 @@
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
-  scroll-padding-top: 84px;
+  scroll-padding-top: 72px;
+  container-type: inline-size;
+  container-name: content;
 }
 
-/* メイン上部タブ（ページ本文と完全に同じ左パディング 24px で揃える） */
-.view-tabs-bar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 16px 24px 0;
-}
-
-.view-tabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px;
-  border-radius: var(--md-shape-full);
-  background: var(--bg-2);
-  border: 1px solid var(--line);
-}
-
-.view-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 15px;
-  border-radius: var(--md-shape-full);
-  text-decoration: none;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink-2);
-  transition:
-    background-color var(--md-duration-short) ease,
-    color var(--md-duration-short) ease;
-}
-
-.view-tab:hover {
-  color: var(--ink);
-  background: rgba(255, 240, 215, 0.05);
-}
-
-.view-tab.active {
-  background: var(--md-primary-container);
-  color: var(--md-on-primary-container);
-}
-
-.view-tab-n {
-  font-size: 11px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--amber);
+/* 掃除・品質ページ専用サブタブ（本文と同じ最大幅・中央配置で揃える） */
+.subnav-shell {
+  width: 100%;
+  max-width: var(--page-max-wide);
+  margin: 0 auto;
+  padding: 14px var(--page-pad) 0;
 }
 
 .sub-tabs {
@@ -80,12 +37,13 @@
   display: inline-flex;
   align-items: center;
   height: 30px;
-  padding: 0 12px;
+  padding: 0 13px;
   border-radius: var(--md-shape-full);
   text-decoration: none;
-  font-size: 12px;
+  font-size: 0.85rem;
   font-weight: 600;
   color: var(--ink-2);
+  white-space: nowrap;
   transition:
     background-color var(--md-duration-short) ease,
     color var(--md-duration-short) ease;
@@ -93,27 +51,31 @@
 
 .sub-tab:hover {
   color: var(--ink);
+  background: rgba(255, 240, 215, 0.05);
 }
 
 .sub-tab.active {
-  background: var(--raised);
-  color: var(--amber-hi);
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
 }
 
-/* 本文は左揃え固定（ワイド画面で中央に浮いてタブとズレる問題を根絶） */
+/* 本文コンテナ: 4K〜低解像度で美しく中央配置・無制限間延びを禁止 */
 .page {
-  --page-pad: 24px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--page-gap);
   width: 100%;
-  max-width: 1280px;
-  margin: 0;
+  max-width: var(--page-max-narrow);
+  margin: 0 auto;
   padding: 0 var(--page-pad) var(--sp-8);
 }
 
 .page.wide {
-  max-width: none;
+  max-width: var(--page-max-wide);
+}
+
+.page > .toolbar:first-child {
+  margin-top: 14px;
 }
 
 .page-header {
@@ -124,23 +86,23 @@
 }
 
 .page-header h2 {
-  font-size: 22px;
-  line-height: 30px;
+  font-size: 1.45rem;
+  line-height: 1.3;
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--ink);
 }
 
 .page-subtitle {
-  max-width: 80ch;
-  font-size: 13.5px;
-  line-height: 20px;
+  max-width: 78ch;
+  font-size: 0.92rem;
+  line-height: 1.45;
   color: var(--ink-2);
 }
 
 .section-title {
-  font-size: 15px;
-  line-height: 22px;
+  font-size: 1rem;
+  line-height: 1.4;
   font-weight: 600;
   color: var(--ink);
 }
@@ -154,7 +116,7 @@
   gap: var(--sp-2);
   margin: 0 calc(var(--page-pad) * -1);
   padding: 8px var(--page-pad) 10px;
-  background: rgba(20, 18, 15, 0.92);
+  background: rgba(20, 18, 15, 0.94);
   backdrop-filter: blur(10px);
 }
 
@@ -196,4 +158,30 @@
   align-items: center;
   gap: var(--sp-2);
   flex-wrap: wrap;
+}
+
+/* 共通の固定トラック・パス入力行（入力欄が伸び、ボタン位置がブレない） */
+.path-action-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.path-action-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+@container content (max-width: 720px) {
+  .path-action-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .path-action-btns {
+    flex-wrap: wrap;
+  }
 }

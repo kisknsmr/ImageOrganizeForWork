@@ -161,8 +161,8 @@ export function TrashPage() {
   return (
     <section className="page wide">
       <header className="page-header">
-        <h2>Trash</h2>
-        <p className="page-subtitle">ゴミ箱項目の復元、DB削除、完全削除をまとめて実行できます。</p>
+        <h2>ゴミ箱</h2>
+        <p className="page-subtitle">ゴミ箱項目の復元、DB 記録削除、完全削除をまとめて実行できます。</p>
       </header>
       {/* ツールバーと操作カードはスクロールしても常に見えるようにする */}
       <div className="page-sticky">
@@ -172,8 +172,8 @@ export function TrashPage() {
               <span className="status-dot" />
               {rangeStart}-{rangeEnd} / {total}
             </span>
-            <span className="muted">Page {page} / {totalPages}</span>
-            <span className="muted">Selected: {selectedIds.length}</span>
+            <span className="muted">{page} / {totalPages} ページ</span>
+            <span className="muted">選択 {selectedIds.length} 件</span>
           </div>
           <div className="toolbar-group">
             <ViewControls
@@ -201,7 +201,7 @@ export function TrashPage() {
                 setSelectedIds([])
               }}
             >
-              Prev
+              前へ
             </button>
             <button
               className="button secondary"
@@ -211,7 +211,7 @@ export function TrashPage() {
                 setSelectedIds([])
               }}
             >
-              Next
+              次へ
             </button>
           </div>
         </div>

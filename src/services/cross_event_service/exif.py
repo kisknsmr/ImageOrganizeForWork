@@ -27,9 +27,15 @@ _FILENAME_DATE_ONLY_RE = re.compile(
     r"(?:^|[^0-9])(199\d|20[0-3]\d)[\-_]([01]\d)[\-_]([0-3]\d)(?:[^0-9]|$)"
 )
 
+# Android / LINE / Googleフォト等で多い 13桁ミリ秒 / 10桁秒 Unix タイムスタンプファイル名
+_FILENAME_UNIX_MS_RE = re.compile(r"(?:^|[^0-9])(1[0-9]{12})(?:[^0-9]|$)")
+_FILENAME_UNIX_SEC_RE = re.compile(r"(?:^|[^0-9])(1[0-9]{9})(?:[^0-9]|$)")
+_MIN_VALID_TS = 946684800.0   # 2000-01-01
+_MAX_VALID_TS = 2051222400.0  # 2035-01-01
+
 
 def _parse_filename_timestamp(filename: str) -> Optional[float]:
-    """IMG_20250503_081523.jpg 等のファイル名からローカル撮影時刻を推定する。"""
+    """IMG_20250503_081523.jpg や 1759330488774.jpg 等からローカル撮影時刻を推定する。"""
     if not filename:
         return None
     m = _FILENAME_DT_RE.search(filename)
@@ -47,6 +53,16 @@ def _parse_filename_timestamp(filename: str) -> Optional[float]:
             return datetime(y, mo, d, 12, 0, 0).timestamp()
         except ValueError:
             pass
+    m3 = _FILENAME_UNIX_MS_RE.search(filename)
+    if m3:
+        ts = int(m3.group(1)) / 1000.0
+        if _MIN_VALID_TS <= ts <= _MAX_VALID_TS:
+            return ts
+    m4 = _FILENAME_UNIX_SEC_RE.search(filename)
+    if m4:
+        ts = float(int(m4.group(1)))
+        if _MIN_VALID_TS <= ts <= _MAX_VALID_TS:
+            return ts
     return None
 
 

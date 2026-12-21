@@ -1,0 +1,268 @@
+/* ---------------------------------------------------------------------
+ * 17. Category Review View（分類確認・個別キャンセル専用ビュー）
+ * ------------------------------------------------------------------- */
+
+.review-workspace {
+  grid-template-columns:
+    clamp(192px, 17cqi, 276px)
+    minmax(0, 1fr)
+    0
+    var(--side-pane-width, clamp(276px, 24cqi, 420px));
+}
+
+.review-deck .ctrl-section {
+  padding: 10px 13px;
+  gap: 8px;
+}
+
+.review-deck .ctrl-action-bar {
+  padding: 9px 13px;
+  gap: 8px;
+}
+
+.review-deck .btn-fixed-primary {
+  min-width: auto;
+}
+
+.review-folder-pane {
+  gap: 10px;
+}
+
+.review-kind-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.review-kind-chip {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 0.75rem;
+}
+
+.review-kind-num {
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+
+.review-folder-item {
+  height: 54px;
+  padding: 6px 10px;
+}
+
+.review-folder-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.review-kind-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--md-shape-full);
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.review-kind-badge.kind-category {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+.review-kind-badge.kind-event {
+  background: var(--md-tertiary-container);
+  color: var(--md-on-tertiary-container);
+}
+
+.review-kind-badge.kind-people {
+  background: var(--raised-hi);
+  color: var(--amber-hi);
+  border: 1px solid rgba(232, 163, 61, 0.28);
+}
+
+.review-main-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.review-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.review-search-input {
+  flex: 1 1 170px;
+  min-width: 140px;
+}
+
+.review-view-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.review-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.review-bulk-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.review-move-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.review-move-select {
+  width: auto;
+  min-width: 144px;
+  max-width: 200px;
+}
+
+/* サムネイルカード上のチェック・リンクバッジ・1クリック戻すボタン */
+.review-card.is-previewing {
+  border-color: rgba(232, 163, 61, 0.72);
+  box-shadow: 0 0 0 1px rgba(232, 163, 61, 0.4), var(--md-elevation-2);
+}
+
+.review-card-check {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--md-shape-xs);
+  background: rgba(14, 12, 10, 0.76);
+  border: 1px solid rgba(255, 236, 208, 0.2);
+  cursor: pointer;
+}
+
+.review-card-check input[type='checkbox'] {
+  margin: 0;
+  accent-color: var(--amber);
+  cursor: pointer;
+}
+
+.review-link-pill {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  padding: 1px 6px;
+  border-radius: var(--md-shape-full);
+  background: rgba(14, 12, 10, 0.84);
+  border: 1px solid rgba(100, 190, 126, 0.45);
+  color: var(--keep);
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.review-quick-undo {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  z-index: 3;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid rgba(227, 116, 103, 0.55);
+  border-radius: var(--md-shape-xs);
+  background: rgba(77, 34, 29, 0.92);
+  color: var(--md-on-error-container);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--md-duration-short) ease, background-color var(--md-duration-short) ease;
+}
+
+.review-card:hover .review-quick-undo,
+.review-card:focus-within .review-quick-undo,
+.review-card.is-previewing .review-quick-undo {
+  opacity: 1;
+}
+
+.review-quick-undo:hover:not(:disabled) {
+  background: var(--discard);
+  color: var(--md-on-error);
+}
+
+.thumb-list .review-card {
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+}
+
+.thumb-list .review-card-check {
+  top: 4px;
+  left: 4px;
+  width: 20px;
+  height: 20px;
+}
+
+.thumb-list .review-quick-undo {
+  display: none;
+}
+
+/* 右プレビューペイン内の個別キャンセル操作ブロック */
+.review-preview-action {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--md-shape-sm);
+  background: var(--bg-2);
+  border: 1px solid var(--line-soft);
+}
+
+.review-origin-box {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.review-origin-path {
+  font-size: 0.76rem;
+  color: var(--ink-2);
+  line-height: 1.35;
+  word-break: break-all;
+}
+
+.review-cancel-single-btn {
+  width: 100%;
+}
+
+.review-single-move {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+
+.review-kbd-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 0.74rem;
+  color: var(--ink-3);
+}

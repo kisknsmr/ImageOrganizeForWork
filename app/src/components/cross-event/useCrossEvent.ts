@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { CrossCompanionMode, CrossEventSummary, ScanJob } from '../../types'
+import type { CrossCompanionMode, CrossEventSummary, CrossPullSource, ScanJob } from '../../types'
 import { getApiErrorMessage, useToast } from '../useToast'
 
 export type CrossEventPanelProps = {
@@ -20,7 +20,8 @@ export function useCrossEvent({ jobData, jobRunning, jobKindLabel, refetchStatus
   const [windowHours, setWindowHours] = useState(2)
   const [maxDistanceKm, setMaxDistanceKm] = useState(5)
   const [minAnchorCount, setMinAnchorCount] = useState(2)
-  const [pullFromAiFolders, setPullFromAiFolders] = useState(true)
+  const [pullSource, setPullSource] = useState<CrossPullSource>('all')
+  const [hideNoCompanion, setHideNoCompanion] = useState(false)
   const [includeVideos, setIncludeVideos] = useState(false)
   const [companionMode, setCompanionMode] = useState<CrossCompanionMode>('hardlink')
 
@@ -54,7 +55,7 @@ export function useCrossEvent({ jobData, jobRunning, jobKindLabel, refetchStatus
       windowHours,
       maxDistanceKm,
       minAnchorCount,
-      pullFromAiFolders,
+      pullSource,
       includeVideos,
     ],
     queryFn: () =>
@@ -64,7 +65,8 @@ export function useCrossEvent({ jobData, jobRunning, jobKindLabel, refetchStatus
         windowHours,
         maxDistanceKm,
         minAnchorCount,
-        pullFromAiFolders,
+        pullFromAiFolders: pullSource !== 'unsorted',
+        pullSource,
         includeVideos,
         maxPreviewItems: 8,
       }),
@@ -142,6 +144,11 @@ export function useCrossEvent({ jobData, jobRunning, jobKindLabel, refetchStatus
   }
 
   const events = useMemo(() => previewQuery.data?.events ?? [], [previewQuery.data])
+  const visibleEvents = useMemo(
+    () => (hideNoCompanion ? events.filter((ev) => ev.companion_count > 0) : events),
+    [events, hideNoCompanion],
+  )
+  const hiddenNoCompanionCount = events.length - visibleEvents.length
   const exifStats = previewQuery.data?.exif_stats ?? foldersQuery.data?.exif_stats
   const uncachedGps = previewQuery.data?.uncached_gps_points ?? []
   const recentBatches = foldersQuery.data?.recent_batches ?? []
@@ -152,7 +159,7 @@ export function useCrossEvent({ jobData, jobRunning, jobKindLabel, refetchStatus
   }
 
   const isEventChecked = (ev: CrossEventSummary) => checkedEvents[ev.id] === true
-  const selectedEvents = events.filter(isEventChecked)
+  const selectedEvents = visibleEvents.filter(isEventChecked)
   const selectedAnchorCount = selectedEvents.reduce((s, e) => s + e.anchor_count, 0)
   const selectedCompanionCount = selectedEvents.reduce(
     (s, e) => s + getEventCompanionIds(e).length,
@@ -220,8 +227,10 @@ export function useCrossEvent({ jobData, jobRunning, jobKindLabel, refetchStatus
     setMaxDistanceKm,
     minAnchorCount,
     setMinAnchorCount,
-    pullFromAiFolders,
-    setPullFromAiFolders,
+    pullSource,
+    setPullSource,
+    hideNoCompanion,
+    setHideNoCompanion,
     includeVideos,
     setIncludeVideos,
     companionMode,
@@ -243,6 +252,8 @@ export function useCrossEvent({ jobData, jobRunning, jobKindLabel, refetchStatus
     undoMutation,
     openInExplorer,
     events,
+    visibleEvents,
+    hiddenNoCompanionCount,
     exifStats,
     uncachedGps,
     recentBatches,

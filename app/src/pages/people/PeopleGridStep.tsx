@@ -1,9 +1,12 @@
 import { api } from '../../api/client'
+import { usePhotoPreview } from '../../components/photoPreviewStore'
 import { QueryState } from '../../components/QueryState'
 import { Spinner } from '../../components/Spinner'
+import type { PreviewTarget } from '../../types'
 import type { PeopleVM } from './usePeople'
 
 export function PeopleGridStep({ vm }: { vm: PeopleVM }) {
+  const { activeItem, openPreview } = usePhotoPreview()
   const {
     minFaces,
     selectedIds,
@@ -131,7 +134,7 @@ export function PeopleGridStep({ vm }: { vm: PeopleVM }) {
                           </span>
                         </div>
 
-                        <div className="ai-cat-name-row">
+                        <div className={`ai-cat-name-row ${dirty ? '' : 'no-action'}`}>
                           <span className="ai-prefix-pill" title="人物フォルダ識別記号">
                             {prefix}
                           </span>
@@ -193,18 +196,44 @@ export function PeopleGridStep({ vm }: { vm: PeopleVM }) {
                       </div>
                     </div>
 
-                    <div className="ai-cat-thumbs">
-                      {person.items.map((item) => (
-                        <div key={item.id} className="ai-mini-thumb" title={item.filename}>
-                          <img src={api.thumbnailUrl(item.id)} alt={item.filename} loading="lazy" />
+                    {(() => {
+                      const hasMore = person.photo_count > 8
+                      const shown = person.items.slice(0, hasMore ? 7 : 8)
+                      const remain = person.photo_count - shown.length
+                      const emptyCount = Math.max(0, 8 - shown.length - (remain > 0 ? 1 : 0))
+                      const previewList: PreviewTarget[] = person.items.map((it) => ({
+                        id: it.id,
+                        filename: it.filename,
+                        path: it.path,
+                        contextLabel: `${prefix}${draft}`,
+                      }))
+                      return (
+                        <div className="ai-cat-thumbs">
+                          {shown.map((item, idx) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              className={`ai-mini-thumb ai-mini-thumb-btn ${activeItem?.id === item.id ? 'is-previewing' : ''}`}
+                              title={`${item.filename} — クリックで右ペインに表示`}
+                              onClick={() =>
+                                openPreview(previewList[idx], {
+                                  items: previewList,
+                                  groupTitle: `${prefix}${draft}（${person.photo_count.toLocaleString()} 枚）`,
+                                })
+                              }
+                            >
+                              <img src={api.thumbnailUrl(item.id)} alt={item.filename} loading="lazy" />
+                            </button>
+                          ))}
+                          {remain > 0 && (
+                            <div className="ai-mini-more">+{remain.toLocaleString()}</div>
+                          )}
+                          {Array.from({ length: emptyCount }).map((_, idx) => (
+                            <div key={`empty-${idx}`} className="ai-mini-empty" aria-hidden="true" />
+                          ))}
                         </div>
-                      ))}
-                      {person.photo_count > person.items.length && (
-                        <div className="ai-mini-more">
-                          +{(person.photo_count - person.items.length).toLocaleString()}
-                        </div>
-                      )}
-                    </div>
+                      )
+                    })()}
                   </article>
                 )
               })}

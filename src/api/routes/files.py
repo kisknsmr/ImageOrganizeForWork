@@ -10,7 +10,7 @@ from ...config import config
 from .. import state
 from ..media import (
     _THUMB_CACHE_HEADERS,
-    _image_dimensions,
+    _image_dimensions_and_exif,
     _image_preview_bytes,
     _is_too_small,
     _video_dimensions,
@@ -94,17 +94,32 @@ def file_info(file_id: int) -> dict:
         raise HTTPException(status_code=404, detail="file not found")
 
     path = row["path"]
+    parent_dir = os.path.dirname(path) if path else ""
     info = {
         "id": file_id,
         "path": path,
         "filename": row["filename"],
         "extension": row["extension"],
         "content_type": row["content_type"],
+        "parent_folder": os.path.basename(parent_dir) if parent_dir else "",
+        "triage_status": row.get("triage_status"),
+        "blur_score": row.get("blur_score"),
+        "quality_score": row.get("quality_score"),
         "exists": False,
         "size": row["size"],
         "mtime": row["mtime"],
         "width": None,
         "height": None,
+        "taken_at": None,
+        "camera": None,
+        "lens": None,
+        "focal_length": None,
+        "aperture": None,
+        "shutter_speed": None,
+        "iso": None,
+        "lat": None,
+        "lon": None,
+        "place_name": None,
     }
 
     if not config.validate_path(path) or not os.path.exists(path):
@@ -119,9 +134,14 @@ def file_info(file_id: int) -> dict:
 
     if row["content_type"] == "video":
         width, height = _video_dimensions(path)
+        info["width"], info["height"] = width, height
     else:
-        width, height = _image_dimensions(path)
-    info["width"], info["height"] = width, height
+        meta = _image_dimensions_and_exif(path)
+        info.update(meta)
+        if info["lat"] is not None and info["lon"] is not None:
+            lat_key = f"{info['lat']:.2f}"
+            lon_key = f"{info['lon']:.2f}"
+            info["place_name"] = state.db.get_cached_geocode(lat_key, lon_key)
     return info
 
 

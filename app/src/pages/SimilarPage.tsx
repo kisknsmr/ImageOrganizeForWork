@@ -110,7 +110,7 @@ export function SimilarPage() {
   return (
     <section className="page wide">
       <header className="page-header">
-        <h2>Similar Groups</h2>
+        <h2>類似写真グループ</h2>
         <p className="page-subtitle">
           近い特徴量の画像グループを確認し、代表ショットを残して重複ショットをまとめて整理します。
         </p>
@@ -119,7 +119,7 @@ export function SimilarPage() {
         <div className="toolbar-group">
           <span className="status-chip">
             <span className="status-dot" />
-            {groups.length} groups
+            {groups.length.toLocaleString()} グループ
           </span>
           <label className="muted">
             類似距離:

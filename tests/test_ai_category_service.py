@@ -304,6 +304,58 @@ class TestAiCategoryService(unittest.TestCase):
         self.assertEqual(face_stats_with_vid["total"], 2)
         self.assertEqual(face_stats_with_vid["excluded_videos"], 0)
 
+    def test_incremental_scan_picks_up_new_photo_preserving_existing_embeddings(self) -> None:
+        from src.services.scan_analyze_service import run_scan
+
+        # 既存写真 2 枚（AI 解析済み）
+        self._add_file_with_vec("old_1.jpg", axis=0)
+        self._add_file_with_vec("old_2.jpg", axis=1)
+        stats_before = self.db.get_embedding_stats(ai_category_service.MODEL_ID)
+        self.assertEqual(stats_before["embedded"], 2)
+        self.assertEqual(stats_before["pending"], 0)
+
+        # 新しい写真を 1 枚追加して差分スキャン
+        new_path = os.path.join(self.root, "brand_new.jpg")
+        with open(new_path, "wb") as f:
+            f.write(b"new-photo-bytes")
+
+        res = run_scan(self.db, self.root)
+        self.assertEqual(res["registered"], 1)
+        self.assertEqual(res["removed"], 0)
+
+        # 既存の 2 枚の埋め込みは保持され、新規 1 枚だけ pending になる
+        stats_after = self.db.get_embedding_stats(ai_category_service.MODEL_ID)
+        self.assertEqual(stats_after["total"], 3)
+        self.assertEqual(stats_after["embedded"], 2)
+        self.assertEqual(stats_after["pending"], 1)
+
+    def test_apply_does_not_pollute_custom_concepts_and_legacy_ai_prefix_ignored(self) -> None:
+        ids = [self._add_file_with_vec(f"raw/golf_{i}.jpg", axis=0) for i in range(3)]
+        dest_root = os.path.join(self.tmp.name, "sorted_clean")
+        os.makedirs(dest_root, exist_ok=True)
+
+        applied = ai_category_service.apply_category_plan(
+            self.db,
+            destination_root=dest_root,
+            categories=[{"name": "ゴルフ", "file_ids": ids}],
+        )
+        self.assertEqual(applied["moved"], 3)
+        # 移動実行で custom_categories に _AI_ゴルフ が自動混入されないこと
+        self.assertEqual(self.db.get_all_custom_categories(), [])
+
+        # 万一 DB に過去の _AI_* 残骸（プロンプト無し）が残っていても候補に出ないこと
+        self.db.record_custom_category("_AI_人物・ポートレート")
+        self._add_file_with_vec("raw/meal_1.jpg", axis=1)
+        res = ai_category_service.discover_categories(
+            self.db,
+            min_score=0.22,
+            min_category_count=1,
+            include_unknown_clusters=False,
+            engine=self.engine,  # type: ignore[arg-type]
+        )
+        concept_names = [c["name"] for c in res["available_concepts"]]
+        self.assertNotIn("_AI_人物・ポートレート", concept_names)
+
 
 if __name__ == "__main__":
     unittest.main()

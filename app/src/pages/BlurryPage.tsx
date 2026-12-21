@@ -111,7 +111,7 @@ export function BlurryPage() {
   return (
     <section className="page wide">
       <header className="page-header">
-        <h2>Blurry Photos</h2>
+        <h2>ピンボケ候補</h2>
         <p className="page-subtitle">ぼけスコアが低い画像候補を確認し、まとめてゴミ箱や任意のフォルダへ移動できます。</p>
       </header>
       {/* ツールバーと操作カードはスクロールしても常に見えるようにする */}
@@ -122,8 +122,8 @@ export function BlurryPage() {
               <span className="status-dot" />
               {rangeStart}-{rangeEnd} / {total}
             </span>
-            <span className="muted">Page {currentPage} / {totalPages}</span>
-            <span className="muted">Selected: {selectedIds.length}</span>
+            <span className="muted">{currentPage} / {totalPages} ページ</span>
+            <span className="muted">選択 {selectedIds.length} 件</span>
           </div>
           <div className="toolbar-group">
             <ViewControls
@@ -151,7 +151,7 @@ export function BlurryPage() {
                 setSelectedIds([])
               }}
             >
-              Prev
+              前へ
             </button>
             <button
               className="button secondary"
@@ -161,7 +161,7 @@ export function BlurryPage() {
                 setSelectedIds([])
               }}
             >
-              Next
+              次へ
             </button>
           </div>
         </div>

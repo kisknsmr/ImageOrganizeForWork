@@ -1,12 +1,10 @@
 /* ---------------------------------------------------------------------
- * 11. People (Phase 2 Face Recognition & Clustering)
+ * 11. People (Phase 2 Face Recognition — Fixed Slot Cards)
  * ------------------------------------------------------------------- */
 
 .ai-mode-select {
-  width: auto;
-  flex: 0 0 auto !important;
-  min-width: 240px !important;
-  max-width: 290px !important;
+  width: 248px;
+  flex: 0 0 248px !important;
 }
 
 .person-card.person-ignored {
@@ -14,16 +12,17 @@
 }
 
 .person-top {
-  display: flex;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: start;
   gap: 12px;
 }
 
 .person-avatar-wrap {
   position: relative;
   display: block;
-  width: 76px;
-  height: 76px;
+  width: 72px;
+  height: 72px;
   flex-shrink: 0;
   cursor: pointer;
 }
@@ -38,13 +37,13 @@
 
 .person-avatar {
   display: block;
-  width: 76px;
-  height: 76px;
+  width: 72px;
+  height: 72px;
   border-radius: 50%;
   object-fit: cover;
   background: var(--sunken);
   border: 2px solid var(--line-strong);
-  box-shadow: var(--md-elevation-2);
+  box-shadow: var(--md-elevation-1);
 }
 
 .person-card.selected .person-avatar {
@@ -54,13 +53,12 @@
 .person-avatar-fallback {
   display: grid;
   place-items: center;
-  font-size: 24px;
+  font-size: 1.5rem;
   font-weight: 700;
   color: var(--ink-3);
 }
 
 .person-info {
-  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -72,19 +70,21 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 22px;
 }
 
+/* 等幅2ボタン固定でカード内の見た目を統一 */
 .person-actions {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
-  flex-wrap: wrap;
 }
 
 .person-act-btn {
   height: 30px;
-  padding: 0 11px;
-  font-size: 11.5px;
+  padding: 0 8px;
+  font-size: 0.78rem;
+  width: 100%;
 }
 
 .ai-live-banner {
@@ -97,7 +97,7 @@
   border-radius: var(--md-shape-sm);
   background: var(--bg-2);
   border: 1px solid var(--line);
-  font-size: 12px;
+  font-size: 0.84rem;
 }
 
 .ai-cat-card.moving {

@@ -1,7 +1,8 @@
 import { api } from '../../api/client'
+import { usePhotoPreview } from '../../components/photoPreviewStore'
 import { QueryState } from '../../components/QueryState'
 import { Spinner } from '../../components/Spinner'
-import type { AiDiscoveredCategory } from '../../types'
+import type { AiDiscoveredCategory, PreviewTarget } from '../../types'
 import type { AiOrganizeVM } from './useAiOrganize'
 
 const SOURCE_BADGE: Record<AiDiscoveredCategory['source'], { label: string; cls: string }> = {
@@ -12,6 +13,7 @@ const SOURCE_BADGE: Record<AiDiscoveredCategory['source'], { label: string; cls:
 
 
 export function CategoryGridStep({ vm }: { vm: AiOrganizeVM }) {
+  const { activeItem, openPreview } = usePhotoPreview()
   const {
     minScore,
     minCategoryCount,
@@ -170,27 +172,50 @@ export function CategoryGridStep({ vm }: { vm: AiOrganizeVM }) {
                       </button>
                     </div>
 
-                    <div className="ai-cat-thumbs">
-                      {cat.items.map((item) => (
-                        <div
-                          key={item.id}
-                          className="ai-mini-thumb"
-                          title={`${item.filename} (score: ${item.score.toFixed(3)})`}
-                        >
-                          <img
-                            src={api.thumbnailUrl(item.id)}
-                            alt={item.filename}
-                            loading="lazy"
-                          />
-                          <span className="ai-mini-score">{item.score.toFixed(2)}</span>
+                    {(() => {
+                      const hasMore = cat.count > 8
+                      const shown = cat.items.slice(0, hasMore ? 7 : 8)
+                      const remain = cat.count - shown.length
+                      const emptyCount = Math.max(0, 8 - shown.length - (remain > 0 ? 1 : 0))
+                      const previewList: PreviewTarget[] = cat.items.map((it) => ({
+                        id: it.id,
+                        filename: it.filename,
+                        path: it.path,
+                        contextLabel: `${aiPrefix}${displayName}`,
+                        contextBadge: `スコア ${it.score.toFixed(2)}`,
+                      }))
+                      return (
+                        <div className="ai-cat-thumbs">
+                          {shown.map((item, idx) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              className={`ai-mini-thumb ai-mini-thumb-btn ${activeItem?.id === item.id ? 'is-previewing' : ''}`}
+                              title={`${item.filename} (score: ${item.score.toFixed(3)}) — クリックで右ペインに表示`}
+                              onClick={() =>
+                                openPreview(previewList[idx], {
+                                  items: previewList,
+                                  groupTitle: `${aiPrefix}${displayName}（${cat.count.toLocaleString()} 枚）`,
+                                })
+                              }
+                            >
+                              <img
+                                src={api.thumbnailUrl(item.id)}
+                                alt={item.filename}
+                                loading="lazy"
+                              />
+                              <span className="ai-mini-score">{item.score.toFixed(2)}</span>
+                            </button>
+                          ))}
+                          {remain > 0 && (
+                            <div className="ai-mini-more">+{remain.toLocaleString()}</div>
+                          )}
+                          {Array.from({ length: emptyCount }).map((_, idx) => (
+                            <div key={`empty-${idx}`} className="ai-mini-empty" aria-hidden="true" />
+                          ))}
                         </div>
-                      ))}
-                      {cat.count > cat.items.length && (
-                        <div className="ai-mini-more">
-                          +{(cat.count - cat.items.length).toLocaleString()}
-                        </div>
-                      )}
-                    </div>
+                      )
+                    })()}
                   </article>
                 )
               })}
@@ -208,14 +233,36 @@ export function CategoryGridStep({ vm }: { vm: AiOrganizeVM }) {
                   しきい値を下げるか、独自カテゴリーを追加するとここから拾い上げられます
                 </span>
               </div>
-              <div className="ai-cat-thumbs">
-                {discover.data.unclassified_items.map((item) => (
-                  <div key={item.id} className="ai-mini-thumb" title={item.filename}>
-                    <img src={api.thumbnailUrl(item.id)} alt={item.filename} loading="lazy" />
-                    <span className="ai-mini-score">{item.score.toFixed(2)}</span>
+              {(() => {
+                const unclsList: PreviewTarget[] = discover.data.unclassified_items.map((it) => ({
+                  id: it.id,
+                  filename: it.filename,
+                  path: it.path,
+                  contextLabel: '未分類',
+                  contextBadge: `スコア ${it.score.toFixed(2)}`,
+                }))
+                return (
+                  <div className="ai-cat-thumbs wide-strip">
+                    {discover.data.unclassified_items.map((item, idx) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`ai-mini-thumb ai-mini-thumb-btn ${activeItem?.id === item.id ? 'is-previewing' : ''}`}
+                        title={`${item.filename} — クリックで右ペインに表示`}
+                        onClick={() =>
+                          openPreview(unclsList[idx], {
+                            items: unclsList,
+                            groupTitle: `未分類（${discover.data!.unclassified_count.toLocaleString()} 枚）`,
+                          })
+                        }
+                      >
+                        <img src={api.thumbnailUrl(item.id)} alt={item.filename} loading="lazy" />
+                        <span className="ai-mini-score">{item.score.toFixed(2)}</span>
+                      </button>
+                    ))}
                   </div>
-                ))}
-              </div>
+                )
+              })()}
             </article>
           )}
         </>

@@ -2,7 +2,10 @@ import './App.css'
 import { useEffect, useRef } from 'react'
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { BackendGate } from './components/BackendGate'
+import { GlobalPreviewDock } from './components/GlobalPreviewDock'
 import { JobProgressDock } from './components/JobProgressDock'
+import { PhotoPreviewProvider } from './components/PhotoPreviewContext'
+import { usePhotoPreview } from './components/photoPreviewStore'
 import { Sidebar } from './components/Sidebar'
 import { ToastProvider } from './components/Toast'
 import { Topbar } from './components/Topbar'
@@ -10,6 +13,7 @@ import { TriageHistoryProvider } from './components/TriageHistoryContext'
 import { ViewTabs } from './components/ViewTabs'
 import { AiOrganizePage } from './pages/AiOrganizePage'
 import { BlurryPage } from './pages/BlurryPage'
+import { CategoryReviewPage } from './pages/CategoryReviewPage'
 import { CleanupPage } from './pages/CleanupPage'
 import { DuplicatesPage } from './pages/DuplicatesPage'
 import { GalleryPage } from './pages/GalleryPage'
@@ -28,30 +32,30 @@ function AnimatedRoutes() {
   return (
     <div className="page-transition" key={location.pathname}>
       <Routes location={location}>
-        <Route path="/" element={<Navigate to="/triage" replace />} />
+        <Route path="/" element={<Navigate to="/import" replace />} />
         <Route path="/import" element={<HomePage />} />
         <Route path="/preprocess" element={<PreprocessPage />} />
-        <Route path="/gallery" element={<GalleryPage />} />
+        <Route path="/ai-organize" element={<AiOrganizePage />} />
+        <Route path="/ai-review" element={<CategoryReviewPage />} />
+        <Route path="/people" element={<PeoplePage />} />
         <Route path="/triage" element={<TriagePage />} />
+        <Route path="/gallery" element={<GalleryPage />} />
+        <Route path="/cleanup" element={<CleanupPage />} />
+        <Route path="/similar" element={<SimilarPage />} />
         <Route path="/duplicates" element={<DuplicatesPage />} />
         <Route path="/blurry" element={<BlurryPage />} />
         <Route path="/tiny" element={<TinyFilesPage />} />
-        <Route path="/similar" element={<SimilarPage />} />
         <Route path="/manual" element={<ManualSortPage />} />
-        <Route path="/ai-organize" element={<AiOrganizePage />} />
-        <Route path="/people" element={<PeoplePage />} />
-        <Route path="/cleanup" element={<CleanupPage />} />
         <Route path="/trash" element={<TrashPage />} />
         <Route path="/settings" element={<SettingsPage />} />
-        <Route path="*" element={<Navigate to="/triage" replace />} />
+        <Route path="*" element={<Navigate to="/import" replace />} />
       </Routes>
     </div>
   )
 }
 
 /**
- * 本文だけがスクロール領域なので、ページ遷移時にその位置を先頭へ戻す。
- * （戻さないと新しいページが途中から表示され、ヘッダーが見えない）
+ * 本文スクロール領域。ページ遷移時にスクロール位置を先頭へ戻す。
  */
 function ContentRegion() {
   const location = useLocation()
@@ -69,22 +73,30 @@ function ContentRegion() {
   )
 }
 
+function AppShell() {
+  const { isOpen } = usePhotoPreview()
+  return (
+    <div className={`app-shell ${isOpen ? 'with-inspector' : ''}`}>
+      <Sidebar />
+      <ContentRegion />
+      <GlobalPreviewDock />
+    </div>
+  )
+}
+
 function App() {
   return (
     <HashRouter>
-      <div className="darkroom-grain" aria-hidden="true" />
-      <div className="darkroom-vignette" aria-hidden="true" />
       <ToastProvider>
         <BackendGate>
           <TriageHistoryProvider>
-            <div className="app-frame">
-              <Topbar />
-              <div className="app-shell">
-                <Sidebar />
-                <ContentRegion />
+            <PhotoPreviewProvider>
+              <div className="app-frame">
+                <Topbar />
+                <AppShell />
+                <JobProgressDock />
               </div>
-              <JobProgressDock />
-            </div>
+            </PhotoPreviewProvider>
           </TriageHistoryProvider>
         </BackendGate>
       </ToastProvider>

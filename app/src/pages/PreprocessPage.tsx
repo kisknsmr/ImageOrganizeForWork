@@ -8,29 +8,52 @@ import { Spinner } from '../components/Spinner'
 import { useJobStatus } from '../components/useJobStatus'
 import { getApiErrorMessage, useToast } from '../components/useToast'
 import { isEmptyDirsResult, isPreprocessResult, type PreprocessMode } from '../types'
+import { cleanFolderPath } from '../utils/folderDialog'
+
+const PREPROCESS_ROOT_KEY = 'photosortx:preprocess-root'
+
+function readSavedRoot(): string | null {
+  try {
+    return window.sessionStorage.getItem(PREPROCESS_ROOT_KEY)
+  } catch {
+    return null
+  }
+}
 
 export function PreprocessPage() {
   const toast = useToast()
-  const [rootPath, setRootPath] = useState('')
+  const stats = useQuery({ queryKey: ['stats'], queryFn: api.stats, staleTime: 5000 })
+  const [pathInput, setPathInput] = useState<string | null>(() => readSavedRoot())
+  const [folderValid, setFolderValid] = useState<boolean | null>(null)
   const [mode, setMode] = useState<PreprocessMode>('incremental')
   const { status, jobRunning, jobKindLabel, refetchStatus } = useJobStatus()
 
-  // 手入力の途中経過で走査を始めないよう、入力が落ち着いてから数える
+  const rawPath = pathInput ?? stats.data?.root_path ?? ''
+  const rootPath = cleanFolderPath(rawPath)
+
+  const handleRootChange = (next: string) => {
+    const cleaned = cleanFolderPath(next)
+    setPathInput(cleaned)
+    try {
+      if (cleaned) window.sessionStorage.setItem(PREPROCESS_ROOT_KEY, cleaned)
+      else window.sessionStorage.removeItem(PREPROCESS_ROOT_KEY)
+    } catch {
+      // sessionStorage 不可環境では無視
+    }
+  }
+
   const [countedPath, setCountedPath] = useState('')
   useEffect(() => {
     const timer = setTimeout(() => setCountedPath(rootPath.trim()), 600)
     return () => clearTimeout(timer)
   }, [rootPath])
 
-  // 空フォルダの事前カウント。実行中は数が変わるので止める
   const emptyDirs = useQuery({
     queryKey: ['emptyDirsCheck', countedPath],
     queryFn: () => api.emptyDirsCheck(countedPath),
     enabled: !!countedPath && !jobRunning,
   })
 
-  // ジョブが終わると空フォルダの数は変わる（振り分けで空が増え、削除で減る）。
-  // staleTime 内だと古い数が残って見えるので、終了を検知して数え直す。
   const wasRunning = useRef(false)
   const refetchEmptyDirs = emptyDirs.refetch
   useEffect(() => {
@@ -55,7 +78,7 @@ export function PreprocessPage() {
     },
     onSuccess: (res) => {
       if (res) {
-        toast.success('振り分けを開始しました', 'Preprocess')
+        toast.success('種類別振り分けを開始しました', '種類別に分ける')
         refetchStatus()
       }
     },
@@ -81,7 +104,7 @@ export function PreprocessPage() {
     },
     onSuccess: (res) => {
       if (res) {
-        toast.success('空フォルダの削除を開始しました', 'Preprocess')
+        toast.success('空フォルダの削除を開始しました', '種類別に分ける')
         refetchStatus()
       }
     },
@@ -90,7 +113,6 @@ export function PreprocessPage() {
     },
   })
 
-  // 完了したジョブの結果はサーバー側に残り続けるので、明示的に破棄できるようにする
   const dismissResult = useMutation({
     mutationFn: api.jobsReset,
     onSuccess: () => refetchStatus(),
@@ -100,15 +122,12 @@ export function PreprocessPage() {
   })
 
   const busy = startPreprocess.isPending || removeEmptyDirs.isPending || jobRunning
-
-  // 結果の形はジョブ種別ごとに違うので、ここで 1 度だけ絞り込む
   const jobResult = jobRunning ? null : status.data?.result
   const preprocessResult =
     status.data?.kind === 'preprocess' && isPreprocessResult(jobResult) ? jobResult : null
   const emptyDirsResult =
     status.data?.kind === 'empty_dirs' && isEmptyDirsResult(jobResult) ? jobResult : null
 
-  // 数え終わった対象が、いま入力されているフォルダと同じときだけ件数を信用する
   const emptyDirCount =
     countedPath && countedPath === rootPath.trim() && !emptyDirs.isFetching
       ? (emptyDirs.data?.total ?? null)
@@ -117,11 +136,12 @@ export function PreprocessPage() {
   return (
     <section className="page">
       <header className="page-header">
-        <h2>Preprocess</h2>
+        <h2>種類別に分ける（画像・動画・その他）</h2>
         <p className="page-subtitle">
-          取込前のフォルダを画像/動画/その他に振り分けます。サブフォルダ構成はそのまま保たれます。
+          元のサブフォルダ構成を保ったまま、01 Pictures / 02 Movies / 03 Others へ振り分けます。動画と写真を先に分離すると AI 分類も高速になります。
         </p>
       </header>
+
       {jobRunning && (
         <div className="toolbar">
           <div className="toolbar-group">
@@ -133,7 +153,7 @@ export function PreprocessPage() {
             <span className="muted">{status.data?.percent ?? 0}%</span>
             {(status.data?.total ?? 0) > 0 && (
               <span className="muted">
-                {status.data?.current ?? 0}/{status.data?.total}
+                {(status.data?.current ?? 0).toLocaleString()} / {(status.data?.total ?? 0).toLocaleString()}
               </span>
             )}
           </div>
@@ -145,6 +165,7 @@ export function PreprocessPage() {
           )}
         </div>
       )}
+
       {emptyDirsResult && (
         <article className="card result-card">
           <div className="card-header">
@@ -160,40 +181,34 @@ export function PreprocessPage() {
               ×
             </button>
           </div>
-          <div className="card-grid">
-            <div>
+          <div className="kpi-grid cols-4">
+            <div className="kpi-tile inset">
               <p className="kpi-label">対象</p>
               <p className="stat-value">{emptyDirsResult.total.toLocaleString()}</p>
             </div>
-            <div>
-              <p className="kpi-label">削除した</p>
+            <div className="kpi-tile inset">
+              <p className="kpi-label">削除済み</p>
               <p className="stat-value">{emptyDirsResult.removed.toLocaleString()}</p>
             </div>
-            <div>
+            <div className="kpi-tile inset">
               <p className="kpi-label">失敗</p>
               <p className="stat-value">{emptyDirsResult.failed.toLocaleString()}</p>
             </div>
-            <div>
+            <div className="kpi-tile inset">
               <p className="kpi-label">最大の深さ</p>
               <p className="stat-value">{emptyDirsResult.max_depth.toLocaleString()}</p>
             </div>
           </div>
-          <p className="muted">
+          <p className="muted md-body-small">
             {emptyDirsResult.stopped ? '中止しました。' : ''}
-            入れ子になった空フォルダは深い方から削除するので、連なっていた分もまとめて消えています
-            {emptyDirsResult.max_depth > 0
-              ? `（いちばん深いもので ${emptyDirsResult.max_depth} 階層）`
-              : ''}
-            。
+            入れ子になった空フォルダは深い階層からまとめて削除しています。
             {emptyDirsResult.junk_removed > 0
-              ? `Thumbs.db などの残骸 ${emptyDirsResult.junk_removed.toLocaleString()}件も一緒に削除しました。`
-              : ''}
-            {emptyDirsResult.failed > 0
-              ? `失敗 ${emptyDirsResult.failed.toLocaleString()}件は、削除直前に中身が増えたか、権限がありませんでした。`
+              ? ` Thumbs.db などの残骸 ${emptyDirsResult.junk_removed.toLocaleString()} 件も削除しました。`
               : ''}
           </p>
         </article>
       )}
+
       {preprocessResult && (
         <article className="card result-card">
           <div className="card-header">
@@ -209,46 +224,35 @@ export function PreprocessPage() {
               ×
             </button>
           </div>
-          {/* フォルダ全体を「移動した / 対応不要 / スキップ」に分解して示す。
-              内訳の合計が全ファイル数と一致するので、数字を突き合わせられる */}
-          <div className="card-grid">
-            <div>
+          <div className="kpi-grid cols-4">
+            <div className="kpi-tile inset">
               <p className="kpi-label">全ファイル</p>
               <p className="stat-value">{preprocessResult.all_files.toLocaleString()}</p>
             </div>
-            <div>
-              <p className="kpi-label">移動した</p>
+            <div className="kpi-tile inset">
+              <p className="kpi-label">移動済み</p>
               <p className="stat-value">{preprocessResult.moved.toLocaleString()}</p>
             </div>
-            <div>
-              <p className="kpi-label">対応不要</p>
+            <div className="kpi-tile inset">
+              <p className="kpi-label">振分済み（不要）</p>
               <p className="stat-value">{preprocessResult.already_sorted.toLocaleString()}</p>
             </div>
-            <div>
+            <div className="kpi-tile inset">
               <p className="kpi-label">スキップ</p>
               <p className="stat-value">{preprocessResult.skipped.toLocaleString()}</p>
             </div>
           </div>
-          <p className="muted">
-            {preprocessResult.full ? 'フル（見直しあり）' : '差分'}で実行。
+          <p className="muted md-body-small">
+            内訳: 画像 {preprocessResult.pictures.toLocaleString()} 件 ・ 動画{' '}
+            {preprocessResult.movies.toLocaleString()} 件 ・ その他{' '}
+            {preprocessResult.others.toLocaleString()} 件
             {preprocessResult.rechecked > 0
-              ? `うち ${preprocessResult.rechecked.toLocaleString()}件は分類を見直して別カテゴリへ移し直しました。`
+              ? `（うち ${preprocessResult.rechecked.toLocaleString()} 件を再分類）`
               : ''}
-          </p>
-          <p className="muted">
-            移動の内訳: Pictures {preprocessResult.pictures.toLocaleString()} ・ Movies{' '}
-            {preprocessResult.movies.toLocaleString()} ・ Others{' '}
-            {preprocessResult.others.toLocaleString()}
-            {preprocessResult.already_sorted > 0
-              ? `。対応不要 ${preprocessResult.already_sorted.toLocaleString()}件は既に振り分け済みのファイルです`
-              : ''}
-            {preprocessResult.skipped > 0
-              ? `。スキップ ${preprocessResult.skipped.toLocaleString()}件は移動先に同名ファイルがありました`
-              : ''}
-            。
           </p>
         </article>
       )}
+
       <article className="card">
         <QueryState
           isLoading={status.isPending}
@@ -258,84 +262,82 @@ export function PreprocessPage() {
           loadingMessage="ジョブ状態を確認中..."
         />
         <FolderPicker
-          value={rootPath}
-          onChange={setRootPath}
+          value={rawPath}
+          onChange={handleRootChange}
           disabled={busy}
+          label="振り分け対象フォルダ"
           countMode="preprocess"
           preprocessMode={mode}
+          onValidChange={setFolderValid}
         />
-        <div className="row">
+
+        <div className="row" style={{ justifyContent: 'space-between' }}>
           <div className="view-mode-group" role="group" aria-label="走査モード">
             <button
               type="button"
               className={`view-mode-button ${mode === 'incremental' ? 'active' : ''}`}
               aria-pressed={mode === 'incremental'}
               onClick={() => setMode('incremental')}
-              title="カテゴリフォルダの中は見ない。未振り分けのファイルだけを対象にする"
+              title="01/02/03 フォルダの中は見ない。未振り分けのファイルだけを対象にする"
             >
-              差分
+              差分（未振り分けのみ）
             </button>
             <button
               type="button"
               className={`view-mode-button ${mode === 'full' ? 'active' : ''}`}
               aria-pressed={mode === 'full'}
               onClick={() => setMode('full')}
-              title="振り分け済みのファイルも分類を見直し、間違ったカテゴリにあるものを移し直す"
+              title="振り分け済みのファイルも分類を見直し、誤分類されたファイルを移し直す"
             >
-              フル（見直し）
+              フル（再チェック含む）
             </button>
           </div>
-        </div>
-        <div className="row">
+
           <button
-            className="button"
+            className="button btn-fixed-primary"
             type="button"
-            disabled={!rootPath || busy}
+            disabled={!rootPath || folderValid === false || busy}
             onClick={() => startPreprocess.mutate()}
-            title="画像/動画/その他フォルダへ振り分け（フォルダ構成は保持）"
           >
             {startPreprocess.isPending ? <Spinner size={14} inline /> : null}
-            Sort into Pictures/Movies/Others
+            画像・動画・その他へ振り分け
           </button>
         </div>
-        <p className="muted">
+
+        <p className="muted md-body-small">
           {mode === 'full'
-            ? '振り分け済みのファイルも分類を見直します。対応形式が増えた後（HEIC など）に、03 Others へ入ったままの画像を正しいカテゴリへ移せます。'
-            : '01 Pictures / 02 Movies / 03 Others の中身は対象外です。未振り分けのファイルだけを移動します（フォルダ自体は空のまま残ります）。'}
+            ? '振り分け済みのファイルも拡張子を見直します。HEIC 対応追加後などに 03 Others に残った画像を正しい場所へ移せます。'
+            : '01 Pictures / 02 Movies / 03 Others の中身は対象外とし、新しく置かれたファイルだけを振り分けます。'}
         </p>
-        {/* 振り分けの後は元のフォルダが空で残る。片付けは明示的な操作にして、
-            ユーザーが中身を確認してから消せるようにする */}
-        <div className="row">
-          <button
-            className="button danger"
-            type="button"
-            disabled={!rootPath || busy || !emptyDirCount}
-            onClick={() => removeEmptyDirs.mutate()}
-            title="中身のないフォルダを削除（入れ子になっていれば何階層でもまとめて）"
-          >
-            {removeEmptyDirs.isPending ? <Spinner size={14} inline /> : null}
-            Delete empty folders
-          </button>
-          <span className="muted">
-            {!rootPath
-              ? 'フォルダを選ぶと空フォルダを数えます'
-              : emptyDirs.isError
-                ? '空フォルダを数えられませんでした'
-                : emptyDirCount === null
-                  ? '空フォルダを数えています...'
-                  : emptyDirCount > 0
-                    ? `空フォルダ ${emptyDirCount.toLocaleString()} 個` +
-                      `（いちばん深いもので ${emptyDirs.data?.max_depth ?? 0} 階層）`
-                    : '空フォルダはありません'}
-          </span>
+
+        <div style={{ borderTop: '1px solid var(--line)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div className="row">
+            <button
+              className="button danger"
+              type="button"
+              disabled={!rootPath || busy || !emptyDirCount}
+              onClick={() => removeEmptyDirs.mutate()}
+            >
+              {removeEmptyDirs.isPending ? <Spinner size={14} inline /> : null}
+              空フォルダをまとめて削除
+            </button>
+            <span className="muted md-body-small">
+              {!rootPath
+                ? 'フォルダを選ぶと空フォルダ数を自動集計します'
+                : emptyDirs.isError
+                  ? '空フォルダ数を取得できませんでした'
+                  : emptyDirCount === null
+                    ? '空フォルダを確認中...'
+                    : emptyDirCount > 0
+                      ? `空フォルダ ${emptyDirCount.toLocaleString()} 個（最大 ${emptyDirs.data?.max_depth ?? 0} 階層）`
+                      : '空フォルダはありません'}
+            </span>
+          </div>
+          <p className="muted md-body-small">
+            入れ子になった空フォルダを深い方からまとめて片付けます（ファイルが 1 つでも残るフォルダ、ゴミ箱、01/02/03 フォルダは保護されます）。
+          </p>
         </div>
-        <p className="muted">
-          空フォルダだけが入れ子になっている場合は、何階層でも深い方からまとめて削除します（a/b/c
-          が全部空なら 3 つとも消えます）。ファイルが 1 つでも残っているフォルダは残します。ゴミ箱と
-          直下の 01 Pictures / 02 Movies / 03 Others
-          は、空でも受け皿として残します。Thumbs.db・desktop.ini
-          などの残骸しか入っていないフォルダは、空とみなして残骸ごと削除します。
-        </p>
+
         {status.data?.error && <p className="muted analyze-note">エラー: {status.data.error}</p>}
       </article>
     </section>

@@ -31,40 +31,40 @@ export function CleanupPage() {
   const cards = [
     {
       to: '/duplicates',
-      title: 'Duplicates',
+      title: '重複ファイル',
       value: duplicates.data?.groups.length ?? 0,
-      unit: 'groups',
+      unit: 'グループ',
       note: '同一ハッシュ・同一サイズのファイル',
     },
     {
       to: '/blurry',
-      title: 'Blurry',
+      title: 'ピンボケ候補',
       value: blurry.data?.items.length ?? 0,
-      unit: 'items',
+      unit: '件',
       note: `ぼけスコア < ${blurThreshold}`,
     },
     {
       to: '/similar',
-      title: 'Similar',
+      title: '類似写真',
       value: similar.data?.groups.length ?? 0,
-      unit: 'groups',
+      unit: 'グループ',
       note: `ハミング距離 ≦ ${similarDistance}`,
     },
     {
       to: '/tiny',
-      title: 'Tiny Files',
+      title: '低容量ファイル',
       value: null,
-      unit: '',
-      note: '低容量ファイルを一覧して整理',
+      unit: 'しきい値指定',
+      note: '指定サイズ未満の極小ファイルを一覧整理',
     },
   ]
 
   return (
-    <section className="page">
+    <section className="page wide">
       <header className="page-header">
-        <h2>Clean Up</h2>
+        <h2>掃除・品質チェック</h2>
         <p className="page-subtitle">
-          重複・ブレ・類似の検出結果をまとめて確認し、カードから各詳細ページへ移動して整理します。
+          重複・ピンボケ・類似写真の検出結果をまとめて確認し、カードから各詳細ページへ移動して整理します。
         </p>
       </header>
       <QueryState
@@ -79,15 +79,11 @@ export function CleanupPage() {
           {cards.map((card) => (
             <Link key={card.to} to={card.to} className="card selectable" style={{ textDecoration: 'none' }}>
               <h3>{card.title}</h3>
-              {card.value !== null ? (
-                <>
-                  <p className="stat-value">{card.value}</p>
-                  <p className="kpi-label">{card.unit}</p>
-                </>
-              ) : (
-                <p className="stat-value">→</p>
-              )}
-              <p className="muted">{card.note}</p>
+              <div>
+                <p className="stat-value">{card.value !== null ? card.value.toLocaleString() : '開く →'}</p>
+                <p className="kpi-label">{card.unit}</p>
+              </div>
+              <p className="muted md-body-small">{card.note}</p>
             </Link>
           ))}
         </div>
