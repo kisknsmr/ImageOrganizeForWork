@@ -96,9 +96,7 @@ export function ImportPanel() {
         <div className="card-header">
           <h3>整理対象のフォルダ設定</h3>
           {currentLibraryPath ? (
-            <span className="library-target-badge active">
-              設定済み · {total.toLocaleString()} 件
-            </span>
+            <span className="library-target-badge active">設定済み</span>
           ) : (
             <span className="library-target-badge unset">未設定</span>
           )}

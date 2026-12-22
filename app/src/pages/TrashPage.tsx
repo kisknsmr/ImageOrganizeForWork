@@ -91,15 +91,15 @@ export function TrashPage() {
     },
     onSuccess: async ({ ok, failures }) => {
       if (failures.length > 0) {
-        toast.warning(`DB削除: ${ok} 件 / 失敗: ${failures.length} 件`, 'Trash')
+        toast.warning(`一覧から外した: ${ok} 件 / 失敗: ${failures.length} 件`, 'Trash')
       } else {
-        toast.success(`${ok} 件をDBから削除しました`, 'Trash')
+        toast.success(`${ok} 件を一覧から外しました（ファイルはゴミ箱フォルダに残っています）`, 'Trash')
       }
       setSelectedIds([])
       await refetchAndClampPage()
     },
     onError: (error) => {
-      toast.error(getApiErrorMessage(error), 'DB削除に失敗しました')
+      toast.error(getApiErrorMessage(error), '一覧から外せませんでした')
     },
   })
 
@@ -250,9 +250,10 @@ export function TrashPage() {
               className="button secondary"
               disabled={busy || !selectedIds.length}
               onClick={removeFromDbSelected}
+              title="アプリの一覧から外すだけです。ファイル本体はゴミ箱フォルダに残ります"
             >
               {removeFromDbMutation.isPending ? <Spinner size={14} inline /> : null}
-              DBから削除
+              一覧から外す
             </button>
             <button
               className="button danger"

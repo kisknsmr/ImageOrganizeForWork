@@ -32,9 +32,9 @@ export function FaceScanStep({ vm }: { vm: PeopleVM }) {
       <article className="card ai-embed-card">
         <div className="ai-embed-top">
           <div className="ai-embed-info">
-            <span className="status-chip">
+            <span className="status-chip" title="使用モデル: OpenCV YuNet + SFace">
               <span className="status-dot" />
-              OpenCV YuNet + SFace（ローカル無料）
+              顔認識 AI（この PC で動作・無料）
             </span>
             <span className="ai-embed-stat">
               顔スキャン: <b>{scannedCount.toLocaleString()}</b> / {totalCount.toLocaleString()} 件（
