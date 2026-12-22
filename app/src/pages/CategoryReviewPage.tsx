@@ -327,7 +327,7 @@ export function CategoryReviewPage() {
         <div>
           <h2>分類確認（目視チェック・個別キャンセル）</h2>
           <p className="page-subtitle">
-            AI で分類されたフォルダの中身を確認し、意図と違う写真だけを 1 枚ずつ・複数選択・またはカテゴリー単位で元の場所へ戻せます。
+            AI が分けたフォルダを見直し、違う写真だけを元の場所へ戻せます。
           </p>
         </div>
         <div className="row">

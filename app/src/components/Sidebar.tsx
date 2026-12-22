@@ -53,7 +53,6 @@ export function Sidebar() {
                 <HomeIcon size={17} />
               </span>
               <span className="nav-link-label">ホーム</span>
-              {total > 0 && <span className="nav-link-badge">{total.toLocaleString()}</span>}
             </NavLink>
             <NavLink
               to="/preprocess"

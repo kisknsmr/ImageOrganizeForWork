@@ -34,28 +34,28 @@ export function CleanupPage() {
       title: '重複ファイル',
       value: duplicates.data?.groups.length ?? 0,
       unit: 'グループ',
-      note: '同一ハッシュ・同一サイズのファイル',
+      note: '中身がまったく同じファイル',
     },
     {
       to: '/blurry',
       title: 'ピンボケ候補',
       value: blurry.data?.items.length ?? 0,
       unit: '件',
-      note: `ぼけスコア < ${blurThreshold}`,
+      note: 'ぼやけている可能性がある写真',
     },
     {
       to: '/similar',
       title: '類似写真',
       value: similar.data?.groups.length ?? 0,
       unit: 'グループ',
-      note: `ハミング距離 ≦ ${similarDistance}`,
+      note: '見た目がよく似た写真（連写など）',
     },
     {
       to: '/tiny',
       title: '低容量ファイル',
       value: null,
       unit: 'しきい値指定',
-      note: '指定サイズ未満の極小ファイルを一覧整理',
+      note: 'サイズがとても小さいファイル',
     },
   ]
 
@@ -64,7 +64,7 @@ export function CleanupPage() {
       <header className="page-header">
         <h2>掃除・品質チェック</h2>
         <p className="page-subtitle">
-          重複・ピンボケ・類似写真の検出結果をまとめて確認し、カードから各詳細ページへ移動して整理します。
+          重複・ピンボケ・似た写真を見つけて片付けます。カードを押すと詳しい画面へ進みます。
         </p>
       </header>
       <QueryState

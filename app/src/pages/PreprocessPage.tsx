@@ -138,7 +138,7 @@ export function PreprocessPage() {
       <header className="page-header">
         <h2>種類別に分ける（画像・動画・その他）</h2>
         <p className="page-subtitle">
-          元のサブフォルダ構成を保ったまま、01 Pictures / 02 Movies / 03 Others へ振り分けます。動画と写真を先に分離すると AI 分類も高速になります。
+          今のフォルダ分けはそのままで、写真・動画・その他を 01 Pictures / 02 Movies / 03 Others に分けます。先に分けると AI 分類が速くなります。
         </p>
       </header>
 

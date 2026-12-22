@@ -112,7 +112,7 @@ export function SimilarPage() {
       <header className="page-header">
         <h2>類似写真グループ</h2>
         <p className="page-subtitle">
-          近い特徴量の画像グループを確認し、代表ショットを残して重複ショットをまとめて整理します。
+          見た目がよく似た写真のまとまりを確認し、いちばん良い 1 枚を残して残りを片付けます。
         </p>
       </header>
       <div className="toolbar">

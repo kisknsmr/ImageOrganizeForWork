@@ -1,26 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
-import { API_PORT, api } from '../api/client'
+import { api } from '../api/client'
 import { isTauri } from '../utils/env'
 import { cleanFolderPath, pickFolderDialog } from '../utils/folderDialog'
 import { BrandIcon } from './icons'
 import { Spinner } from './Spinner'
-import { useClearLibrary } from './useClearLibrary'
 import { useIncrementalScan } from './useIncrementalScan'
 import { getJobActiveLabel } from './useJobStatus'
 import { getApiErrorMessage, useToast } from './useToast'
 
 /**
  * 全画面共通のトップバー。
- * 左: ブランド / 中央: 現在の対象フォルダ（コンテキストバー） / 右: API・ジョブ状態
+ * 左: ブランド / 中央: 現在の対象フォルダ（コンテキストバー） / 右: 処理中のジョブ状態
  * どの機能画面にいても「今どのフォルダを対象にしているか」が常に分かり、
- * その場でフォルダ変更・差分取込・エクスプローラー表示・リセットができる。
+ * その場でフォルダ変更・差分取込・エクスプローラー表示ができる。
+ * リセットは誤操作を避けるため、ホームと設定画面にだけ置いている。
  */
 export function Topbar() {
   const navigate = useNavigate()
   const toast = useToast()
   const queryClient = useQueryClient()
-  const clearLibrary = useClearLibrary()
   const incrementalScan = useIncrementalScan(false)
 
   const stats = useQuery({ queryKey: ['stats'], queryFn: api.stats, refetchInterval: 5000 })
@@ -45,7 +44,7 @@ export function Topbar() {
   const rootPath = cleanFolderPath(stats.data?.root_path ?? '')
   const total = stats.data?.total ?? 0
   const running = job.data?.running ?? false
-  const busy = running || incrementalScan.isPending || switchFolderMutation.isPending || clearLibrary.isPending
+  const busy = running || incrementalScan.isPending || switchFolderMutation.isPending
 
   const handleChangeFolder = async () => {
     if (!isTauri) {
@@ -142,28 +141,20 @@ export function Topbar() {
           >
             <span>開く</span>
           </button>
-          <button
-            type="button"
-            className="wb-btn danger"
-            disabled={busy || (!rootPath && total === 0)}
-            onClick={() => clearLibrary.clear('all', { total, rootPath })}
-            title="ライブラリ記録を完全リセットして最初からやり直す（ディスク上のファイルは消えません）"
-          >
-            <span>リセット</span>
-          </button>
         </div>
       </div>
 
-      <div className="topbar-status">
-        <span className={`api-led ${running ? 'busy' : ''}`} title={`ローカル API 127.0.0.1:${API_PORT}`}>
-          <i aria-hidden="true" />
-          <span className="api-led-text">
-            {running
-              ? `${getJobActiveLabel(job.data?.kind)} ${job.data?.percent ?? 0}%`
-              : 'API 接続中'}
+      {/* 普段は何も出さず、取り込みなどの処理中だけ進み具合を出す */}
+      {running && (
+        <div className="topbar-status">
+          <span className="api-led busy">
+            <i aria-hidden="true" />
+            <span className="api-led-text">
+              {`${getJobActiveLabel(job.data?.kind)} ${job.data?.percent ?? 0}%`}
+            </span>
           </span>
-        </span>
-      </div>
+        </div>
+      )}
     </header>
   )
 }

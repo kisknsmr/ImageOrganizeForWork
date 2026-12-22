@@ -179,7 +179,7 @@ export function ImportPanel() {
         </div>
 
         <p className="muted md-body-small">
-          ※ AI 自動分類・顔認識はそれぞれの画面で実行できます。「重複・ブレ解析」は掃除メニュー（重複・類似・ピンボケ）を使うときに実行してください。完全リセットしてもディスク上の写真は消えません。
+          ※「重複・ブレ解析」は掃除・品質チェックの前に実行します。リセットしても写真そのものは消えません。
         </p>
 
         {status.data?.error && <p className="muted analyze-note">エラー: {status.data.error}</p>}

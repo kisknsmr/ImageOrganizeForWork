@@ -14,7 +14,7 @@ export function PeoplePage() {
         <div>
           <h2>人物判定（顔認識・人別フォルダ）</h2>
           <p className="page-subtitle">
-            写真内の顔をローカル AI（YuNet + SFace）で自動グループ化し、チェックした人物だけを NTFS ハードリンク（追加容量 0 バイト）で「{prefix}名前」フォルダへまとめます。
+            写真の顔を AI が人物ごとにまとめます。チェックした人だけ「{prefix}名前」フォルダを作ります（ディスクの容量は増えません）。
           </p>
         </div>
       </header>

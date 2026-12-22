@@ -7,18 +7,16 @@ import { QueryState } from '../components/QueryState'
 
 type StatTileProps = {
   label: string
-  value: number | string
-  hint?: string
+  value: number
 }
 
-function StatTile({ label, value, hint }: StatTileProps) {
+function StatTile({ label, value }: StatTileProps) {
   return (
     <article className="kpi-tile">
       <div className="kpi-tile-head">
         <p className="kpi-label">{label}</p>
-        {hint && <span className="kpi-tile-hint">{hint}</span>}
       </div>
-      <p className="stat-value">{typeof value === 'number' ? value.toLocaleString() : value}</p>
+      <p className="stat-value">{value.toLocaleString()}</p>
     </article>
   )
 }
@@ -34,7 +32,6 @@ export function HomePage() {
   const triaged = stats.data?.triaged ?? 0
   const unprocessed = stats.data?.unprocessed ?? 0
   const trashed = stats.data?.trashed ?? 0
-  const remaining = Math.max(0, total - triaged)
 
   const ImportIcon = NAV_ICON_MAP.import
   const AiIcon = NAV_ICON_MAP.ai
@@ -48,7 +45,7 @@ export function HomePage() {
       <header className="page-header">
         <h2>ホーム（対象フォルダ）</h2>
         <p className="page-subtitle">
-          最初に整理対象のフォルダを確認・選択し、取り込みや各整理機能へ進みます。件数はすべて現在の対象フォルダの集計です。
+          整理したいフォルダを選んで写真を取り込み、下のメニューから作業を始めます。
         </p>
       </header>
 
@@ -70,19 +67,12 @@ export function HomePage() {
             <StatTile label="判定済み" value={triaged} />
             <StatTile label="未解析" value={unprocessed} />
             <StatTile label="ゴミ箱" value={trashed} />
-            <StatTile
-              label="ローカル API"
-              value={health.data?.ok ? '接続中' : '停止'}
-              hint={`v${health.data?.version ?? '-'}`}
-            />
           </div>
 
           <section aria-label="整理メニューへ進む">
             <div className="card-header" style={{ marginBottom: 10 }}>
               <h3 className="section-title">整理メニュー</h3>
-              <span className="muted md-body-small">
-                上の対象フォルダに対して実行したい作業を選んでください
-              </span>
+              <span className="muted md-body-small">やりたい作業を選んでください</span>
             </div>
 
             <div className="home-launch-grid">
@@ -92,11 +82,8 @@ export function HomePage() {
                     <ImportIcon size={18} />
                     種類別に分ける
                   </span>
-                  <span className="launch-card-badge">前処理</span>
                 </div>
-                <p className="launch-card-desc">
-                  元のサブフォルダ構成を保ったまま、画像（01 Pictures）・動画（02 Movies）・その他へ振り分けます。
-                </p>
+                <p className="launch-card-desc">写真・動画・その他を別フォルダに分けます。</p>
               </Link>
 
               <Link to="/ai-organize" className="launch-card">
@@ -105,11 +92,8 @@ export function HomePage() {
                     <AiIcon size={18} />
                     自動分類（AI）
                   </span>
-                  <span className="launch-card-badge">カテゴリー・イベント</span>
                 </div>
-                <p className="launch-card-desc">
-                  ローカル AI がゴルフ・食事などのテーマや日時・場所ごとのイベントを自動提案し、チェックした分だけ仕分けます。
-                </p>
+                <p className="launch-card-desc">AI が写真の内容を見て自動で分けます。</p>
               </Link>
 
               <Link to="/ai-review" className="launch-card">
@@ -131,11 +115,8 @@ export function HomePage() {
                     </svg>
                     分類確認
                   </span>
-                  <span className="launch-card-badge">個別キャンセル</span>
                 </div>
-                <p className="launch-card-desc">
-                  AI 分類後のフォルダを目視チェックし、想定と違う写真だけを 1 枚ずつ・またはカテゴリー単位で元の場所へ戻せます。
-                </p>
+                <p className="launch-card-desc">AI の分類を見直し、違う写真を戻します。</p>
               </Link>
 
               <Link to="/people" className="launch-card">
@@ -157,11 +138,8 @@ export function HomePage() {
                     </svg>
                     人物（顔認識）
                   </span>
-                  <span className="launch-card-badge">ハードリンク</span>
                 </div>
-                <p className="launch-card-desc">
-                  顔を自動グループ化し、名前を付けてチェックした人物だけを容量ゼロのハードリンクで人別フォルダ化します。
-                </p>
+                <p className="launch-card-desc">顔で人物ごとにまとめ、フォルダを作ります。</p>
               </Link>
 
               <Link to="/triage" className="launch-card">
@@ -170,13 +148,8 @@ export function HomePage() {
                     <TriageIcon size={18} />
                     判定（1枚ずつ）
                   </span>
-                  <span className="launch-card-badge">
-                    {remaining > 0 ? `残り ${remaining.toLocaleString()} 件` : '完了'}
-                  </span>
                 </div>
-                <p className="launch-card-desc">
-                  A / S / D キーで Keep・Discard・Skip を軽快に判定し、不要な写真をまとめてゴミ箱へ送ります。
-                </p>
+                <p className="launch-card-desc">1 枚ずつ見て、残すか捨てるかを決めます。</p>
               </Link>
 
               <Link to="/gallery" className="launch-card">
@@ -185,11 +158,8 @@ export function HomePage() {
                     <GalleryIcon size={18} />
                     ギャラリー
                   </span>
-                  <span className="launch-card-badge">{total.toLocaleString()} 件</span>
                 </div>
-                <p className="launch-card-desc">
-                  一覧表示・ファイル名検索・ステータス絞り込みや、フォルダパネルへのドラッグ＆ドロップ移動を行えます。
-                </p>
+                <p className="launch-card-desc">写真を一覧で見て、探したり移動したりします。</p>
               </Link>
 
               <Link to="/cleanup" className="launch-card">
@@ -198,11 +168,8 @@ export function HomePage() {
                     <CleanupIcon size={18} />
                     掃除・品質チェック
                   </span>
-                  <span className="launch-card-badge">重複・類似・ブレ</span>
                 </div>
-                <p className="launch-card-desc">
-                  同一ファイル・連写の類似ショット・ピンボケ・低容量ファイルを抽出して不要ファイルを整理します。
-                </p>
+                <p className="launch-card-desc">重複やピンボケの写真を見つけて片付けます。</p>
               </Link>
 
               <Link to="/trash" className="launch-card">
@@ -211,13 +178,8 @@ export function HomePage() {
                     <TrashIcon size={18} />
                     ゴミ箱・復元
                   </span>
-                  <span className="launch-card-badge">
-                    {trashed > 0 ? `${trashed.toLocaleString()} 件` : '空'}
-                  </span>
                 </div>
-                <p className="launch-card-desc">
-                  退避した不要ファイルの一覧確認・元フォルダへの復元・保持期間後の完全削除を行います。
-                </p>
+                <p className="launch-card-desc">捨てた写真を元に戻すか、完全に消します。</p>
               </Link>
             </div>
           </section>

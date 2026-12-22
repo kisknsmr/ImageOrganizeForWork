@@ -112,7 +112,7 @@ export function BlurryPage() {
     <section className="page wide">
       <header className="page-header">
         <h2>ピンボケ候補</h2>
-        <p className="page-subtitle">ぼけスコアが低い画像候補を確認し、まとめてゴミ箱や任意のフォルダへ移動できます。</p>
+        <p className="page-subtitle">ぼやけている可能性がある写真を確認し、まとめてゴミ箱やフォルダへ移せます。</p>
       </header>
       {/* ツールバーと操作カードはスクロールしても常に見えるようにする */}
       <div className="page-sticky">

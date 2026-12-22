@@ -135,7 +135,7 @@ export function DuplicatesPage() {
     <section className="page wide">
       <header className="page-header">
         <h2>重複ファイル</h2>
-        <p className="page-subtitle">同一ハッシュの画像グループを確認し、不要ファイルを一括でゴミ箱や任意のフォルダへ移動します。</p>
+        <p className="page-subtitle">中身がまったく同じ写真のまとまりを確認し、いらない分をゴミ箱やフォルダへ移します。</p>
       </header>
       <div className="toolbar">
         <div className="toolbar-group">

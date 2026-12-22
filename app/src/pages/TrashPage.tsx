@@ -162,7 +162,7 @@ export function TrashPage() {
     <section className="page wide">
       <header className="page-header">
         <h2>ゴミ箱</h2>
-        <p className="page-subtitle">ゴミ箱項目の復元、DB 記録削除、完全削除をまとめて実行できます。</p>
+        <p className="page-subtitle">捨てた写真を元に戻したり、完全に削除したりできます。</p>
       </header>
       {/* ツールバーと操作カードはスクロールしても常に見えるようにする */}
       <div className="page-sticky">

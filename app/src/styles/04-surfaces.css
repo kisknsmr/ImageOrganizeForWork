@@ -34,7 +34,7 @@
 /* 固定列数 KPI グリッド（auto-fit による間延びを禁止） */
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -62,13 +62,6 @@
   justify-content: space-between;
   gap: 6px;
   min-height: 18px;
-}
-
-.kpi-tile-hint {
-  font-size: 0.72rem;
-  color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 .kpi-tile.inset {
@@ -136,17 +129,6 @@
 .launch-card-title svg {
   color: var(--amber);
   flex-shrink: 0;
-}
-
-.launch-card-badge {
-  font-size: 0.74rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  padding: 2px 8px;
-  border-radius: var(--md-shape-full);
-  background: var(--raised);
-  color: var(--amber-hi);
-  white-space: nowrap;
 }
 
 .launch-card-desc {

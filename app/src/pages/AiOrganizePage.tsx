@@ -17,7 +17,7 @@ export function AiOrganizePage() {
         <div>
           <h2>自動カテゴリー分類（AI）</h2>
           <p className="page-subtitle">
-            写真の中身をローカル AI で解析し、ゴルフ・食事・旅行などの多いテーマや未知のまとまりを自動でカテゴリーフォルダ候補化します。
+            AI が写真の内容を見て、ゴルフ・食事・旅行などのフォルダ候補を作ります。
           </p>
         </div>
         <div className="row">
