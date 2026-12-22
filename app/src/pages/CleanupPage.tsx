@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
+import { AnalysisNotice } from '../components/AnalysisNotice'
 import { QueryState } from '../components/QueryState'
 
 export function CleanupPage() {
@@ -23,6 +24,14 @@ export function CleanupPage() {
     queryKey: ['similar', similarDistance],
     queryFn: () => api.similar(similarDistance),
     enabled: settings.isSuccess,
+  })
+
+  // フォルダを全部見て回るので時間がかかることがある。待たずに、ほかの結果を先に出す
+  const rootPath = settings.data?.root_path ?? ''
+  const emptyDirs = useQuery({
+    queryKey: ['emptyDirsCheck', rootPath],
+    queryFn: () => api.emptyDirsCheck(rootPath),
+    enabled: rootPath !== '',
   })
 
   const isLoading = settings.isPending || blurry.isPending || duplicates.isPending || similar.isPending
@@ -57,6 +66,13 @@ export function CleanupPage() {
       unit: 'しきい値指定',
       note: 'サイズがとても小さいファイル',
     },
+    {
+      to: '/empty-folders',
+      title: '空フォルダ',
+      value: emptyDirs.data?.total ?? null,
+      unit: emptyDirs.data ? '個' : '一覧を見る',
+      note: '中に何も入っていないフォルダ',
+    },
   ]
 
   return (
@@ -64,9 +80,10 @@ export function CleanupPage() {
       <header className="page-header">
         <h2>掃除・品質チェック</h2>
         <p className="page-subtitle">
-          重複・ピンボケ・似た写真を見つけて片付けます。カードを押すと詳しい画面へ進みます。
+          重複・ピンボケ・似た写真や、空のフォルダを見つけて片付けます。カードを押すと詳しい画面へ進みます。
         </p>
       </header>
+      <AnalysisNotice />
       <QueryState
         isLoading={isLoading}
         isError={isError}

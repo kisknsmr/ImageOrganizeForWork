@@ -10,7 +10,7 @@ from src.config import config
 from src.database import DatabaseManager
 from src.services.callbacks import PauseHook, ProgressCallback, StatusCallback, StopPredicate
 from src.services.organize_service import sanitize_folder_name
-from src.utils import ensure_ai_folder_name
+from src.utils import ensure_ai_folder_name, path_under_root
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +54,7 @@ def apply_category_plan(
 
     batch_id = uuid.uuid4().hex[:12]
     total_moved = 0
+    already_in_place = 0
     total_failed: list[int] = []
     history_rows: list[tuple[int, str, str, str]] = []
     folder_results: list[dict] = []
@@ -111,12 +112,15 @@ def apply_category_plan(
                 continue
             src = row["path"]
             filename = row.get("filename") or os.path.basename(src)
-            dest_path = db.move_file_returning_dest(fid, src, dest_dir)
-            if dest_path is None:
-                failed.append(fid)
+            if path_under_root(src, dest_dir):
+                # 再分類しても行き先が同じ写真。イベント別のサブフォルダも崩さず、その場に残す
+                already_in_place += 1
             else:
-                moved += 1
-                if os.path.abspath(src) != os.path.abspath(dest_path):
+                dest_path = db.move_file_returning_dest(fid, src, dest_dir)
+                if dest_path is None:
+                    failed.append(fid)
+                else:
+                    moved += 1
                     history_rows.append((fid, src, dest_path, folder_name))
 
             processed += 1
@@ -141,19 +145,21 @@ def apply_category_plan(
         db.record_move_history(batch_id, history_rows)
 
     prog(processed, total_files)
+    stay_note = f" · もともと正しい場所 {already_in_place:,} 件" if already_in_place else ""
     if stopped:
         emit(f"移動を中止しました（途中まで {total_moved:,} 件を移動済み · Undo可）")
     elif total_failed:
         emit(
             f"完了: {total_moved:,} 件を {len(folder_results)} フォルダへ移動"
-            f"（失敗 {len(total_failed):,} 件）"
+            f"（失敗 {len(total_failed):,} 件{stay_note}）"
         )
     else:
-        emit(f"完了: {total_moved:,} 件を {len(folder_results)} フォルダへ移動しました（Undo可）")
+        emit(f"完了: {total_moved:,} 件を {len(folder_results)} フォルダへ移動しました（Undo可{stay_note}）")
 
     return {
         "batch_id": batch_id if history_rows else None,
         "moved": total_moved,
+        "already_in_place": already_in_place,
         "failed_ids": total_failed,
         "folders": folder_results,
         "stopped": stopped,
@@ -179,7 +185,7 @@ def undo_move_batch(
         return {"batch_id": batch_id, "restored": 0, "failed_ids": [], "removed_dirs": 0}
 
     total = len(items)
-    restored = 0
+    restored_ids: list[int] = []
     failed: list[int] = []
     touched_dirs: set[str] = set()
     last_emit_ts = 0.0
@@ -193,11 +199,11 @@ def undo_move_batch(
             try:
                 if os.path.exists(dest_path):
                     os.remove(dest_path)
-                restored += 1
+                restored_ids.append(fid)
             except OSError:
                 failed.append(fid)
         elif db.restore_moved_file(fid, dest_path, src_path):
-            restored += 1
+            restored_ids.append(fid)
         else:
             failed.append(fid)
         prog(idx, total)
@@ -206,8 +212,8 @@ def undo_move_batch(
             last_emit_ts = now
             emit(f"元のフォルダへ戻しています...（{idx:,} / {total:,} 件）")
 
-    # 全て戻せた（または失敗以外）バッチの履歴を削除
-    db.delete_move_batch(batch_id)
+    db.forget_undone_moves(batch_id, [fid for fid in restored_ids if fid not in failed])
+    restored = len(restored_ids)
 
     removed_dirs = 0
     for d in sorted(touched_dirs, key=len, reverse=True):
@@ -220,7 +226,8 @@ def undo_move_batch(
 
     prog(total, total)
     extra = f"（空フォルダ {removed_dirs} 個削除）" if removed_dirs > 0 else ""
-    emit(f"完了: {restored:,} 件を元の場所へ戻しました{extra}")
+    not_restored = f"（戻せなかった写真 {len(failed):,} 件は、あとでもう一度試せます）" if failed else ""
+    emit(f"完了: {restored:,} 件を元の場所へ戻しました{extra}{not_restored}")
 
     return {
         "batch_id": batch_id,

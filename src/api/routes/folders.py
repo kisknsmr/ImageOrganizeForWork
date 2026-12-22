@@ -82,6 +82,7 @@ def get_settings(request: Request) -> dict:
         "root_path": state.db.get_setting("root_path"),
         "trash_folder": state.db.get_trash_folder() or config.get_default_trash_folder(),
         "db_name": config.DB_NAME,
+        "include_ai_folders": state.db.includes_ai_folders(),
         "defaults": {
             "blur_threshold": config.DEFAULT_BLUR_THRESHOLD,
             "similarity_threshold": config.DEFAULT_SIMILARITY_THRESHOLD,
@@ -107,4 +108,9 @@ def update_settings(payload: SettingsUpdateRequest, request: Request) -> dict:
         except OSError as exc:
             raise HTTPException(status_code=400, detail=f"failed to create trash folder: {exc}") from exc
         state.db.set_trash_folder(folder)
+    if payload.include_ai_folders is not None:
+        # 取り込みや AI 解析の途中で範囲が変わると、件数と進み具合が食い違う
+        if state.jobs.snapshot()["running"]:
+            raise HTTPException(status_code=409, detail="処理の実行中は切り替えられません。終わってから変更してください")
+        state.db.set_include_ai_folders(payload.include_ai_folders)
     return get_settings(request)

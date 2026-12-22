@@ -39,3 +39,6 @@ app/src-tauri/target/
 # テスト/実行時に作られるゴミ箱フォルダ
 _TrashBox/
 PhotoSortX_Trash/
+
+# 作業前に取ったDBの控え（写真の情報を含むため公開しない）
+backups/

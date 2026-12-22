@@ -248,6 +248,7 @@ def undo_people_export_batch(
     total = len(items)
     restored = 0
     removed_links = 0
+    undone_ids: list[int] = []
     failed: list[int] = []
     touched_dirs: set[str] = set()
     last_emit_ts = 0.0
@@ -262,11 +263,13 @@ def undo_people_export_batch(
                 if os.path.exists(dest_path):
                     os.remove(dest_path)
                 removed_links += 1
+                undone_ids.append(fid)
             except OSError:
                 failed.append(fid)
         else:
             if db.restore_moved_file(fid, dest_path, src_path):
                 restored += 1
+                undone_ids.append(fid)
             else:
                 failed.append(fid)
         prog(idx, total)
@@ -275,7 +278,7 @@ def undo_people_export_batch(
             last_emit_ts = now
             emit(f"人物フォルダ出力を取り消しています...（{idx:,} / {total:,} 件）")
 
-    db.delete_move_batch(batch_id)
+    db.forget_undone_moves(batch_id, [fid for fid in undone_ids if fid not in failed])
 
     removed_dirs = 0
     for d in sorted(touched_dirs, key=len, reverse=True):

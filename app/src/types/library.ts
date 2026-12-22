@@ -31,6 +31,8 @@ export type ScanCheck = {
   valid: boolean
   disk_count: number
   new_on_disk?: number
+  /** 登録済みのうち、いまの設定で取り込みの対象になるフォルダにある件数 */
+  scan_scope?: number
   total: number
   analyzed: number
   unprocessed: number
@@ -51,6 +53,8 @@ export type AppSettings = {
   root_path?: string | null
   trash_folder: string
   db_name: string
+  /** 開発者モード: _AI_ フォルダも取り込みと AI 自動分類の対象にするか */
+  include_ai_folders: boolean
   defaults: {
     blur_threshold: number
     similarity_threshold: number

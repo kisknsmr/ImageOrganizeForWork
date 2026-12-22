@@ -65,7 +65,10 @@ class CreateFolderRequest(BaseModel):
 
 
 class SettingsUpdateRequest(BaseModel):
+    """設定の保存。送られてきた項目だけを変える。"""
     trash_folder: Optional[str] = None
+    #: 開発者モード: _AI_ フォルダも取り込みと AI 自動分類の対象にする
+    include_ai_folders: Optional[bool] = None
 
 
 class OrganizeApplyGroup(BaseModel):

@@ -155,6 +155,9 @@ export function FolderPicker({
             <b>{scanCheck.data.disk_count.toLocaleString()}</b> 件
             {scanCheck.data.total > 0
               ? `（登録済み ${scanCheck.data.total.toLocaleString()} 件` +
+                (scanCheck.data.total > (scanCheck.data.scan_scope ?? scanCheck.data.total)
+                  ? `、うち _AI_ 内 ${(scanCheck.data.total - (scanCheck.data.scan_scope ?? 0)).toLocaleString()} 件`
+                  : '') +
                 ((scanCheck.data.new_on_disk ?? 0) > 0
                   ? ` / 未取込 +${(scanCheck.data.new_on_disk ?? 0).toLocaleString()} 件`
                   : '') +

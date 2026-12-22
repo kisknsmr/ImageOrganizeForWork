@@ -4,6 +4,8 @@
 テストを高速に実行でき、cv2 / PyQt 等がなくても動作する。
 """
 import os
+import shutil
+from typing import Callable, Optional
 
 AI_FOLDER_PREFIX = "_AI_"
 AI_PEOPLE_PREFIX = "_AI_人物_"
@@ -48,6 +50,41 @@ def path_under_root(path: str, root: str) -> bool:
     root_norm_c = os.path.normcase(root_norm)
     p = os.path.normcase(os.path.normpath(path))
     return p == root_norm_c or p.startswith(root_prefix)
+
+
+def unique_path(folder: str, filename: str, taken: Optional[Callable[[str], bool]] = None) -> str:
+    """
+    folder の中で、まだ使われていないパスを返す（使われていれば _1, _2 … を付ける）。
+
+    taken を渡すと、ディスクに無くても taken(パス) が True の名前は避ける
+    （実体が消えた写真の記録が DB に残っていて、同じパスを登録できない場合のため）。
+    """
+    base, ext = os.path.splitext(filename)
+    candidate = os.path.join(folder, filename)
+    n = 0
+    while os.path.exists(candidate) or (taken is not None and taken(candidate)):
+        n += 1
+        candidate = os.path.join(folder, f"{base}_{n}{ext}")
+    return candidate
+
+
+def move_without_overwrite(
+    src: str,
+    folder: str,
+    filename: Optional[str] = None,
+    taken: Optional[Callable[[str], bool]] = None,
+) -> str:
+    """
+    src を folder へ移動し、実際の移動先パスを返す。既存のファイルは決して上書きしない。
+
+    shutil.move は移動先に同名ファイルがあると黙って上書きする。以前は名前の末尾に
+    「秒」を付けて避けていたため、同じ秒に同名が 3 件続くと写真が消えていた。
+
+    空き名を選んでから動かすまでに他の移動が割り込まないよう、呼び出し側でロックを取ること。
+    """
+    dest = unique_path(folder, filename or os.path.basename(src), taken)
+    shutil.move(src, dest)
+    return dest
 
 
 def format_eta(seconds: float) -> str:

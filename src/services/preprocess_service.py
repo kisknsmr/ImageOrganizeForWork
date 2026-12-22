@@ -28,6 +28,9 @@ CATEGORY_DIRS = (PICTURES_DIR, MOVIES_DIR, OTHERS_DIR)
 #: これしか入っていないフォルダは、エクスプローラー上は空に見えるので空として扱う。
 JUNK_FILENAMES = frozenset({"thumbs.db", "desktop.ini", ".ds_store", "picasa.ini"})
 
+#: 削除の前に画面へ出す空フォルダの上限
+PREVIEW_LIMIT = 2000
+
 
 def _category_for(filename: str) -> str:
     ext = os.path.splitext(filename)[1].lower()
@@ -198,8 +201,8 @@ def summarize_empty_dirs(root_path: str) -> dict:
     return {
         "total": len(dirs),
         "max_depth": max((_depth_of(root, path) for path in dirs), default=0),
-        # 画面で「どれが消えるのか」を確かめられるように先頭だけ添える
-        "samples": [os.path.relpath(path, root) for path in dirs[:20]],
+        # 画面で「どれが消えるのか」を確かめるための一覧（極端に多いときだけ途中で切る）
+        "samples": [os.path.relpath(path, root) for path in dirs[:PREVIEW_LIMIT]],
     }
 
 

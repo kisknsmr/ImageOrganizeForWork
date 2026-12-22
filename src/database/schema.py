@@ -1,6 +1,7 @@
 """DatabaseManager の部品: 表（テーブル）の作成と、既存 DB への項目の追加。"""
 import logging
 import sqlite3
+import time
 
 from .base import DatabaseBase
 
@@ -42,6 +43,11 @@ class SchemaMixin(DatabaseBase):
                 # トリアージ結果（keep/discard/skip）。未トリアージは NULL
                 self._migrate_add_column(c, 'files', 'triage_status', 'TEXT')
                 c.execute('CREATE INDEX IF NOT EXISTS idx_triage_status ON files (triage_status)')
+                # 重複・ピンボケ・類似の解析を最後に行った時刻。未解析は NULL。
+                # status は「仕分けたか」でも書き換わるため、解析済みかどうかの判断には使わない
+                if self._migrate_add_column(c, 'files', 'analyzed_at', 'REAL'):
+                    self._mark_existing_results_as_analyzed(c)
+                c.execute('CREATE INDEX IF NOT EXISTS idx_analyzed_at ON files (analyzed_at)')
                 # カスタムカテゴリの CLIP 用プロンプト（任意）
                 self._migrate_add_column(c, 'custom_categories', 'prompt', 'TEXT')
                 # AI 画像特徴ベクトル（CLIP 等の L2 正規化済み float32 埋め込み）
@@ -120,12 +126,26 @@ class SchemaMixin(DatabaseBase):
                 raise
 
     @staticmethod
-    def _migrate_add_column(cursor, table: str, column: str, col_type: str) -> None:
-        """既存テーブルにカラムが存在しなければ追加する"""
+    def _mark_existing_results_as_analyzed(cursor) -> None:
+        """
+        analyzed_at が無かった頃の DB で、結果が残っている写真だけを解析済みにする。
+
+        以前は、解析の前に移動した写真が「仕分け済み」になって解析から漏れていた。
+        結果の無い写真は NULL（未解析）のままにして、次の解析で拾い直す。
+        """
+        cursor.execute(
+            "UPDATE files SET analyzed_at = ? "
+            "WHERE hash_value IS NOT NULL OR status IN ('missing', 'skipped', 'error')", (time.time(),))
+
+    @staticmethod
+    def _migrate_add_column(cursor, table: str, column: str, col_type: str) -> bool:
+        """既存テーブルにカラムが存在しなければ追加する（追加したら True）"""
         try:
             cols = [row[1] for row in cursor.execute(f"PRAGMA table_info({table})").fetchall()]
             if column not in cols:
                 cursor.execute(f"ALTER TABLE {table} ADD COLUMN {column} {col_type}")
                 logger.info(f"Migration: added column '{column}' to '{table}'")
+                return True
         except sqlite3.Error as e:
             logger.warning(f"Migration failed for {table}.{column}: {e}")
+        return False

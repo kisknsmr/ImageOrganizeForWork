@@ -75,6 +75,10 @@ export function JobProgressDock() {
       queryClient.invalidateQueries({ queryKey: ['cross-folders'] })
       queryClient.invalidateQueries({ queryKey: ['files'] })
       queryClient.invalidateQueries({ queryKey: ['folders'] })
+      // 解析・移動・取り込みのあとは、掃除・品質チェックの結果も変わる
+      for (const key of ['duplicates', 'similar', 'blurry', 'tiny', 'scanCheck', 'emptyDirsCheck']) {
+        queryClient.invalidateQueries({ queryKey: [key] })
+      }
     }
     wasRunning.current = running
   }, [running, queryClient])

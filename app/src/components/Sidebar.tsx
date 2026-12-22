@@ -9,6 +9,7 @@ const CLEANUP_PATHS = new Set([
   '/duplicates',
   '/blurry',
   '/tiny',
+  '/empty-folders',
   '/manual',
 ])
 

@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api } from '../api/client'
+import { AnalysisNotice } from '../components/AnalysisNotice'
 import { FolderDropPanel } from '../components/FolderDropPanel'
 import { PaneResizer } from '../components/PaneResizer'
 import { PreviewPane } from '../components/PreviewPane'
@@ -114,6 +115,7 @@ export function BlurryPage() {
         <h2>ピンボケ候補</h2>
         <p className="page-subtitle">ぼやけている可能性がある写真を確認し、まとめてゴミ箱やフォルダへ移せます。</p>
       </header>
+      <AnalysisNotice />
       {/* ツールバーと操作カードはスクロールしても常に見えるようにする */}
       <div className="page-sticky">
         <div className="toolbar">

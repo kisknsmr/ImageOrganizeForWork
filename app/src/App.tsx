@@ -16,6 +16,7 @@ import { BlurryPage } from './pages/BlurryPage'
 import { CategoryReviewPage } from './pages/CategoryReviewPage'
 import { CleanupPage } from './pages/CleanupPage'
 import { DuplicatesPage } from './pages/DuplicatesPage'
+import { EmptyFoldersPage } from './pages/EmptyFoldersPage'
 import { GalleryPage } from './pages/GalleryPage'
 import { HomePage } from './pages/HomePage'
 import { ManualSortPage } from './pages/ManualSortPage'
@@ -45,6 +46,7 @@ function AnimatedRoutes() {
         <Route path="/duplicates" element={<DuplicatesPage />} />
         <Route path="/blurry" element={<BlurryPage />} />
         <Route path="/tiny" element={<TinyFilesPage />} />
+        <Route path="/empty-folders" element={<EmptyFoldersPage />} />
         <Route path="/manual" element={<ManualSortPage />} />
         <Route path="/trash" element={<TrashPage />} />
         <Route path="/settings" element={<SettingsPage />} />

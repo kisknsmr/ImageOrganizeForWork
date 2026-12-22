@@ -72,13 +72,13 @@ class FileQueriesMixin(DatabaseBase):
         with self.lock:
             try:
                 rows = self.conn.execute(
-                    "SELECT path, status, triage_status FROM files").fetchall()
+                    "SELECT path, status, triage_status, analyzed_at FROM files").fetchall()
             except sqlite3.Error as e:
                 logger.error(f"Failed to get library stats: {e}")
                 return {"total": 0, "analyzed": 0, "unprocessed": 0, "triaged": 0, "trashed": 0,
                         "root_path": root_path}
         total = analyzed = unprocessed = triaged = trashed = 0
-        for path, status, triage_status in rows:
+        for path, status, triage_status, analyzed_at in rows:
             # ゴミ箱はライブラリ横断で 1 つ（root_path の外にある）ため、
             # root で絞らずに全件数える。Trash ページの表示件数と一致させる。
             if status == "trash":
@@ -88,7 +88,7 @@ class FileQueriesMixin(DatabaseBase):
                 continue
             # total は現在のライブラリの「ゴミ箱以外」の件数（total == analyzed + unprocessed）
             total += 1
-            if status == "unprocessed":
+            if analyzed_at is None:
                 unprocessed += 1
             else:
                 analyzed += 1

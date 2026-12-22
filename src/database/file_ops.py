@@ -2,36 +2,46 @@
 import logging
 import math
 import os
-import shutil
 import sqlite3
 import time
-from datetime import datetime
 from typing import List, Optional, Tuple
 
 from src.config import config
+from src.utils import is_in_ai_folder, move_without_overwrite
 
 from .base import DatabaseBase
 
 logger = logging.getLogger(__name__)
 
+#: 移動を取り消した写真の status。解析が済んでいない写真を「解析済み」にしない
+_STATUS_AFTER_RETURN = (
+    "CASE WHEN ? THEN 'sorted' WHEN analyzed_at IS NULL THEN 'unprocessed' ELSE 'analyzed' END"
+)
+
 
 class FileOpsMixin(DatabaseBase):
     """ファイルの移動・ゴミ箱・完全削除・元に戻す"""
+
+    def _path_used_by_other(self, path: str, fid: int) -> bool:
+        """そのパスを別の写真の記録が使っているか（path 列は重複を許さない）。"""
+        with self.lock:
+            return self.conn.execute(
+                "SELECT 1 FROM files WHERE path = ? AND id != ?", (path, fid)).fetchone() is not None
+
+    def _move_on_disk(self, fid: int, src: str, folder: str, filename: Optional[str] = None) -> str:
+        """上書きせずに移動して移動先を返す。DB の更新まで self.lock を持ったまま呼ぶこと。"""
+        return move_without_overwrite(
+            src, folder, filename, taken=lambda path: self._path_used_by_other(path, fid))
 
     def move_file_to_folder(self, fid: int, src: str, folder: str) -> bool:
         if not config.validate_path(src) or not config.validate_path(folder):
             logger.warning(f"Invalid path for move_file_to_folder: src={src}, folder={folder}")
             return False
         try:
-            name = os.path.basename(src)
-            dest = os.path.join(folder, name)
             if os.path.abspath(os.path.dirname(src)) == os.path.abspath(folder):
                 return True
-            if os.path.exists(dest):
-                base, ext = os.path.splitext(name)
-                dest = os.path.join(folder, f"{base}_{int(time.time())}{ext}")
-            shutil.move(src, dest)
             with self.lock:
+                dest = self._move_on_disk(fid, src, folder)
                 try:
                     self.conn.execute(
                         "UPDATE files SET path = ?, status = 'sorted', trashed_at = NULL WHERE id = ?",
@@ -42,7 +52,7 @@ class FileOpsMixin(DatabaseBase):
                     logger.error(f"Failed to update DB after file move: {db_error}")
                     return False
             return True
-        except (OSError, IOError, shutil.Error) as e:
+        except OSError as e:
             logger.error(f"Failed to move file {src} to {folder}: {e}")
             return False
         except Exception as e:
@@ -83,14 +93,8 @@ class FileOpsMixin(DatabaseBase):
                 except (OSError, IOError) as e:
                     logger.error(f"Failed to create trash directory {trash_dir}: {e}")
                     return False
-                fname = os.path.basename(src_path)
-                dest_path = os.path.join(trash_dir, fname)
-                if os.path.exists(dest_path):
-                    base, ext = os.path.splitext(fname)
-                    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-                    dest_path = os.path.join(trash_dir, f"{base}_{timestamp}{ext}")
                 try:
-                    shutil.move(src_path, dest_path)
+                    dest_path = self._move_on_disk(fid, src_path, trash_dir)
                     logger.info(f"Moved to Trash: {src_path} -> {dest_path}")
                     now_ts = time.time()
                     self.conn.execute(
@@ -99,7 +103,7 @@ class FileOpsMixin(DatabaseBase):
                     )
                     self.conn.commit()
                     return True
-                except (OSError, IOError, shutil.Error) as e:
+                except OSError as e:
                     logger.error(f"Failed to move file to trash {src_path}: {e}")
                     return False
             except sqlite3.Error as e:
@@ -208,15 +212,10 @@ class FileOpsMixin(DatabaseBase):
         if not config.validate_path(src) or not config.validate_path(folder):
             return None
         try:
-            name = os.path.basename(src)
-            dest = os.path.join(folder, name)
             if os.path.abspath(os.path.dirname(src)) == os.path.abspath(folder):
                 return src
-            if os.path.exists(dest):
-                base, ext = os.path.splitext(name)
-                dest = os.path.join(folder, f"{base}_{int(time.time())}{ext}")
-            shutil.move(src, dest)
             with self.lock:
+                dest = self._move_on_disk(fid, src, folder)
                 self.conn.execute(
                     "UPDATE files SET path = ?, status = 'sorted', trashed_at = NULL WHERE id = ?",
                     (dest, fid),
@@ -227,23 +226,52 @@ class FileOpsMixin(DatabaseBase):
             logger.error(f"move_file_returning_dest error ({src} -> {folder}): {e}")
             return None
 
+    def _locate_moved_file(self, fid: int, moved_to: str) -> Optional[Tuple[int, str]]:
+        """移動した写真の (ID, 今の場所) を返す。取り違えの恐れがあるとき・見つからないときは None。"""
+        with self.lock:
+            row = self.conn.execute("SELECT path, status FROM files WHERE id = ?", (fid,)).fetchone()
+            if row is None:
+                # 再取り込みで記録が作り直され、ID が変わっている写真は、場所で見つける
+                same_place = self.conn.execute(
+                    "SELECT id FROM files WHERE path = ? AND status != 'trash'", (moved_to,)).fetchone()
+                if same_place:
+                    fid = same_place[0]
+            elif row[1] == "trash":
+                return None
+            elif row[0] and os.path.exists(row[0]):
+                return fid, row[0]
+            elif self._path_used_by_other(moved_to, fid):
+                return None
+        return (fid, moved_to) if os.path.exists(moved_to) else None
+
     def restore_moved_file(self, fid: int, current_path: str, original_path: str) -> bool:
-        """Undo 用：移動済みファイルを元のパスへ戻し DB を更新する。"""
+        """
+        Undo 用：移動済みファイルを元のパスへ戻し DB を更新する。
+
+        current_path は移動した時点の場所。そのあとで動かし直した写真もあり、同じ場所に同名の別の写真が
+        入っていることもあるため、DB が知っている今の場所を優先する。
+        """
+        found = self._locate_moved_file(fid, current_path)
+        if found is None:
+            return False
+        fid, current_path = found
         if not config.validate_path(current_path) or not config.validate_path(original_path):
             return False
-        if not os.path.exists(current_path):
-            return False
         try:
-            os.makedirs(os.path.dirname(original_path), exist_ok=True)
-            target = original_path
-            if os.path.exists(target) and os.path.abspath(target) != os.path.abspath(current_path):
-                base, ext = os.path.splitext(os.path.basename(original_path))
-                target = os.path.join(os.path.dirname(original_path), f"{base}_restored_{int(time.time())}{ext}")
-            shutil.move(current_path, target)
+            home, name = os.path.split(original_path)
+            os.makedirs(home, exist_ok=True)
+            # 別の分類フォルダへ戻る場合（再分類の取り消し）は、仕分け済みのまま
+            in_ai_folder = is_in_ai_folder(original_path, config.AI_FOLDER_PREFIX)
             with self.lock:
+                target = original_path
+                if os.path.abspath(target) != os.path.abspath(current_path):
+                    if os.path.exists(target) or self._path_used_by_other(target, fid):
+                        base, ext = os.path.splitext(name)
+                        name = f"{base}_restored{ext}"
+                    target = self._move_on_disk(fid, current_path, home, name)
                 cur = self.conn.execute(
-                    "UPDATE files SET path = ?, status = 'analyzed' WHERE id = ?",
-                    (target, fid),
+                    f"UPDATE files SET path = ?, status = {_STATUS_AFTER_RETURN} WHERE id = ?",
+                    (target, in_ai_folder, fid),
                 )
                 if cur.rowcount == 0:
                     # 再スキャンで _AI_* 配下のレコードが除外済みだった場合は再登録する
@@ -252,8 +280,9 @@ class FileOpsMixin(DatabaseBase):
                     ext = os.path.splitext(name)[1].lower()
                     self.conn.execute(
                         "INSERT OR IGNORE INTO files (path, filename, extension, size, mtime, status) "
-                        "VALUES (?, ?, ?, ?, ?, 'analyzed')",
-                        (target, name, ext, st.st_size, os.path.getmtime(target)),
+                        "VALUES (?, ?, ?, ?, ?, ?)",
+                        (target, name, ext, st.st_size, st.st_mtime,
+                         "sorted" if in_ai_folder else "unprocessed"),
                     )
                 self.conn.commit()
             return True

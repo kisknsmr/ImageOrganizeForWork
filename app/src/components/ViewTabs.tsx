@@ -6,6 +6,7 @@ const CLEANUP_TABS = [
   { to: '/duplicates', label: '重複' },
   { to: '/blurry', label: 'ピンボケ' },
   { to: '/tiny', label: '低容量' },
+  { to: '/empty-folders', label: '空フォルダ' },
   { to: '/manual', label: '手動仕分け' },
 ]
 

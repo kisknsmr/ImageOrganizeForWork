@@ -240,6 +240,13 @@ class TestRemoveEmptyDirs(unittest.TestCase):
         # root 自身は消さない
         self.assertTrue(os.path.isdir(self.temp_dir))
 
+    def test_preview_lists_every_folder_that_will_be_removed(self):
+        """消えるフォルダを、削除の前に画面で全部確かめられること"""
+        names = [f"empty{i:02d}" for i in range(57)]
+        for name in names:
+            self._mkdir(name)
+        self.assertEqual(sorted(summarize_empty_dirs(self.temp_dir)["samples"]), names)
+
     def test_keeps_dirs_that_still_hold_files(self):
         """ファイルが残っている階層から上は残り、その下の空だけが消えること"""
         self._touch(os.path.join("a", "keep.jpg"))

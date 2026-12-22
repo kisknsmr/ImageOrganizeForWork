@@ -1,6 +1,8 @@
 """DatabaseManager の部品: 解析結果の保存と、重複・ピンボケ・極小・類似の候補。"""
 import logging
+import os
 import sqlite3
+import time
 from typing import Dict, List, Optional, Tuple
 
 from src.config import config
@@ -16,10 +18,13 @@ class CleanupMixin(DatabaseBase):
 
     def update_analysis_result(self, fid: int, md5: Optional[str], phash: Optional[str],
                                blur: float, status: str = 'analyzed') -> None:
+        """解析結果を保存する。仕分け済み（sorted）の目印は、未分類の絞り込みに使うので上書きしない。"""
         with self.lock:
             try:
-                self.conn.execute('UPDATE files SET hash_value=?, p_hash=?, blur_score=?, status=? WHERE id=?',
-                                  (md5, phash, blur, status, fid))
+                self.conn.execute(
+                    "UPDATE files SET hash_value=?, p_hash=?, blur_score=?, analyzed_at=?, "
+                    "status = CASE WHEN status = 'sorted' THEN status ELSE ? END WHERE id=?",
+                    (md5, phash, blur, time.time(), status, fid))
                 self.conn.commit()
             except sqlite3.Error as e:
                 logger.error(f"Failed to update analysis result for file_id {fid}: {e}")
@@ -45,9 +50,12 @@ class CleanupMixin(DatabaseBase):
                 f"WHERE {col} IS NOT NULL AND {col} != '' AND status != 'trash' "
                 f"ORDER BY id").fetchall()
 
+        links = self._link_dest_keys()
         buckets: Dict[Tuple[str, int], List[int]] = {}
         for fid, path, hash_val, size in rows:
             if root_path and not path_under_root(path, root_path):
+                continue
+            if links and os.path.normcase(os.path.normpath(path)) in links:
                 continue
             buckets.setdefault((hash_val, int(size or 0)), []).append(fid)
 
@@ -186,4 +194,7 @@ class CleanupMixin(DatabaseBase):
                 "WHERE p_hash IS NOT NULL AND p_hash != '' AND status != 'trash'").fetchall()
         if root_path:
             rows = [r for r in rows if path_under_root(r[1], root_path)]
+        links = self._link_dest_keys()
+        if links:
+            rows = [r for r in rows if os.path.normcase(os.path.normpath(r[1])) not in links]
         return rows

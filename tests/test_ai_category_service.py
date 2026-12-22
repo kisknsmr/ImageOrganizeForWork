@@ -177,9 +177,11 @@ class TestAiCategoryService(unittest.TestCase):
         self.assertEqual([c["name"] for c in disc["categories"]], ["食事・料理"])
 
         # 2. 次回ディスク走査（count_disk_files / run_scan）も _AI_ゴルフ を自動除外する
+        #    （走査しないだけで、分類済みの写真の記録は消さない。消すと AI・顔の解析が失われる）
         self.assertEqual(count_disk_files(self.root), 1)
-        run_scan(self.db, self.root)
-        self.assertEqual(self.db.get_file_count(), 1)
+        res = run_scan(self.db, self.root)
+        self.assertEqual((res["registered"], res["removed"]), (0, 0))
+        self.assertEqual(self.db.get_file_count(), 6)
 
         # 3. 前処理（01 Pictures / 02 Movies / 03 Others 振り分け）も _AI_ゴルフ を触らない
         targets, _already = scan_folder(self.root, full=True)

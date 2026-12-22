@@ -94,6 +94,6 @@ export type EmptyDirsCheck = {
   total: number
   /** いちばん深い対象の階層 */
   max_depth: number
-  /** 確認用に、対象パス（root からの相対）を先頭 20 件だけ */
+  /** 確認用の対象パス（root からの相対）。上限は 2,000 件 */
   samples: string[]
 }

@@ -162,7 +162,7 @@ export const api = {
   blurry: (threshold = 20) => request<BlurryResponse>(`/api/blurry?threshold=${threshold}`),
   tiny: (maxSizeKb = 10) => request<TinyResponse>(`/api/tiny?max_size_kb=${maxSizeKb}`),
   settings: () => request<AppSettings>('/api/settings'),
-  updateSettings: (payload: { trash_folder?: string }) =>
+  updateSettings: (payload: { trash_folder?: string; include_ai_folders?: boolean }) =>
     request<AppSettings>('/api/settings', { method: 'POST', body: JSON.stringify(payload) }),
   duplicates: (useFullHash = false) =>
     request<DuplicatesResponse>(`/api/duplicates?use_full_hash=${useFullHash ? 'true' : 'false'}`),

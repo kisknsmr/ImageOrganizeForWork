@@ -427,7 +427,9 @@ def cancel_file_classifications(
             dest = db.move_file_returning_dest(fid, cur_path, fb_dir)
             if dest is not None:
                 with db.lock:
-                    db.conn.execute("UPDATE files SET status = 'analyzed' WHERE id = ?", (fid,))
+                    db.conn.execute(
+                        "UPDATE files SET status = CASE WHEN analyzed_at IS NULL THEN 'unprocessed' "
+                        "ELSE 'analyzed' END WHERE id = ?", (fid,))
                     db.conn.commit()
                 moved_fallback += 1
             else:

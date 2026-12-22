@@ -76,16 +76,20 @@ def scan_status() -> dict:
 def scan_check(root_path: str, include_videos: bool = False) -> dict:
     root = _clean_path(root_path)
     valid = bool(root) and os.path.isdir(root)
-    stats = state.db.get_root_scope_stats(root) if valid else {"total": 0, "analyzed": 0, "unprocessed": 0}
-    disk_count = count_disk_files(root, include_videos=include_videos) if valid else 0
+    stats = state.db.get_root_scope_stats(root) if valid else {
+        "total": 0, "analyzed": 0, "unprocessed": 0, "scan_scope": 0}
+    disk_count = count_disk_files(
+        root, include_videos=include_videos, include_ai_folders=state.db.includes_ai_folders()) if valid else 0
+    # 走査しない _AI_ フォルダの記録を引かないと、新しい写真があっても「新規なし」に見える
+    new_on_disk = max(0, disk_count - stats["scan_scope"])
     return {
         "root_path": root,
         "valid": valid,
         "disk_count": disk_count,
-        "new_on_disk": max(0, disk_count - stats["total"]),
+        "new_on_disk": new_on_disk,
         "include_videos": include_videos,
         **stats,
-        "already_up_to_date": stats["total"] > 0 and stats["unprocessed"] == 0 and disk_count <= stats["total"],
+        "already_up_to_date": stats["total"] > 0 and stats["unprocessed"] == 0 and new_on_disk == 0,
     }
 
 

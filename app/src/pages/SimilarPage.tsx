@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { api } from '../api/client'
+import { AnalysisNotice } from '../components/AnalysisNotice'
 import { FolderDropPanel } from '../components/FolderDropPanel'
 import { PaneResizer } from '../components/PaneResizer'
 import { PreviewPane } from '../components/PreviewPane'
@@ -177,6 +178,7 @@ export function SimilarPage() {
           </button>
         </div>
       </div>
+      <AnalysisNotice />
       <QueryState
         isLoading={similar.isPending}
         isError={similar.isError}

@@ -3,14 +3,20 @@ import logging
 import os
 import sqlite3
 import time
-from typing import List, Optional, Set, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 from src.config import config
-from src.utils import path_under_root
+from src.utils import is_in_ai_folder, path_under_root
 
 from .base import DatabaseBase
 
 logger = logging.getLogger(__name__)
+
+#: 解析結果を消して未解析に戻す。仕分け済み（sorted）の目印は残す
+_CLEAR_ANALYSIS = (
+    "hash_value = NULL, p_hash = NULL, blur_score = NULL, full_hash = NULL, analyzed_at = NULL, "
+    "status = CASE WHEN status = 'sorted' THEN status ELSE 'unprocessed' END"
+)
 
 
 class FileRegistryMixin(DatabaseBase):
@@ -147,7 +153,7 @@ class FileRegistryMixin(DatabaseBase):
         with self.lock:
             try:
                 rows = self.conn.execute(
-                    "SELECT path FROM files WHERE status = 'unprocessed'").fetchall()
+                    "SELECT path FROM files WHERE analyzed_at IS NULL AND status != 'trash'").fetchall()
             except sqlite3.Error as e:
                 logger.error(f"Failed to get unprocessed count: {e}")
                 return 0
@@ -158,40 +164,56 @@ class FileRegistryMixin(DatabaseBase):
     def get_unprocessed_files(self, limit: int = 1000) -> List[Tuple[int, str, str, int]]:
         """未解析ファイル一覧（現在の root_path 配下のみ）。
 
-        SQL の LIMIT ではなく Python 側で絞り込んでから件数を切る。
+        SQL の LIMIT ではなく Python 側で絞り込みながら件数を切る。
         LIMIT 後に絞り込むと、範囲外のファイルだけがヒットしたバッチで
         空リストが返り、範囲内の未解析ファイルが取り残されるため。
         """
         root_path = self.get_setting("root_path")
+        found: List[Tuple[int, str, str, int]] = []
         with self.lock:
             try:
-                rows = self.conn.execute(
-                    "SELECT id, path, extension, size FROM files WHERE status = 'unprocessed'").fetchall()
+                for row in self.conn.execute(
+                        "SELECT id, path, extension, size FROM files "
+                        "WHERE analyzed_at IS NULL AND status != 'trash' ORDER BY id"):
+                    if root_path and not path_under_root(row[1], root_path):
+                        continue
+                    found.append(row)
+                    if len(found) >= limit:
+                        break
             except sqlite3.Error as e:
                 logger.error(f"Failed to get unprocessed files: {e}")
                 return []
-        if root_path:
-            rows = [r for r in rows if path_under_root(r[1], root_path)]
-        return rows[:limit]
+        return found
 
     def get_root_scope_stats(self, root_path: str) -> dict:
-        """指定ルート配下（ゴミ箱を除く）の登録件数・解析状況を集計する。"""
+        """
+        指定ルート配下（ゴミ箱を除く）の登録件数・解析状況を集計する。
+
+        scan_scope は、そのうち取り込み（フォルダ走査）の対象になる件数。
+        走査しない _AI_ フォルダの記録も total には含まれるので、
+        「まだ取り込んでいない写真の数」は scan_scope と比べて求める。
+        """
+        prefix = self.ai_exclusion_prefix()
         with self.lock:
             try:
                 rows = self.conn.execute(
-                    "SELECT path, status FROM files WHERE status != 'trash'").fetchall()
+                    "SELECT path, analyzed_at FROM files WHERE status != 'trash'").fetchall()
             except sqlite3.Error as e:
                 logger.error(f"Failed to get root scope stats for {root_path}: {e}")
-                return {"total": 0, "analyzed": 0, "unprocessed": 0}
+                return {"total": 0, "analyzed": 0, "unprocessed": 0, "scan_scope": 0}
         total = 0
         unprocessed = 0
-        for path, status in rows:
+        scan_scope = 0
+        for path, analyzed_at in rows:
             if not path_under_root(path, root_path):
                 continue
             total += 1
-            if status == "unprocessed":
+            if analyzed_at is None:
                 unprocessed += 1
-        return {"total": total, "analyzed": total - unprocessed, "unprocessed": unprocessed}
+            if not is_in_ai_folder(path, prefix):
+                scan_scope += 1
+        return {"total": total, "analyzed": total - unprocessed, "unprocessed": unprocessed,
+                "scan_scope": scan_scope}
 
     def reset_analysis_under_root(self, root_path: str) -> int:
         """指定ルート配下（ゴミ箱を除く）のファイルを未解析状態に戻す。再解析のテスト/やり直し用。"""
@@ -202,15 +224,78 @@ class FileRegistryMixin(DatabaseBase):
                 ids = [fid for fid, path in rows if path_under_root(path, root_path)]
                 if not ids:
                     return 0
-                placeholders = ",".join("?" for _ in ids)
-                self.conn.execute(
-                    f"UPDATE files SET status='unprocessed', hash_value=NULL, p_hash=NULL, "
-                    f"blur_score=NULL WHERE id IN ({placeholders})", ids)
+                self.conn.executemany(f"UPDATE files SET {_CLEAR_ANALYSIS} WHERE id = ?", [(fid,) for fid in ids])
                 self.conn.commit()
                 return len(ids)
             except sqlite3.Error as e:
                 logger.error(f"Failed to reset analysis under root {root_path}: {e}")
                 raise
+
+    def refresh_changed_files(self, changed: List[Tuple[str, int, float]]) -> int:
+        """
+        中身が変わった写真 (path, size, mtime) の記録を更新し、解析をやり直す対象に戻す。
+
+        サムネイルも古い絵のままになるので消す（次に表示するときに作り直される）。
+        """
+        with self.lock:
+            try:
+                for path, size, mtime in changed:
+                    self.conn.execute(
+                        "DELETE FROM thumbnails WHERE file_id IN (SELECT id FROM files WHERE path = ?)", (path,))
+                    self.conn.execute(
+                        f"UPDATE files SET size = ?, mtime = ?, {_CLEAR_ANALYSIS} WHERE path = ?",
+                        (size, mtime, path))
+                self.conn.commit()
+                return len(changed)
+            except sqlite3.Error as e:
+                self.conn.rollback()
+                logger.error(f"Failed to refresh changed files: {e}")
+                raise
+
+    def relink_moved_files(self, moves: List[Tuple[str, str]]) -> int:
+        """
+        アプリの外で場所が変わった写真 (前のパス, 今のパス) の記録を付け替え、付け替えた件数を返す。
+
+        ID はそのままなので、AI・顔・撮影日時の結果を引き継げる。
+        移動履歴の行き先も直す（直さないと、分類確認の画面から元に戻せなくなる）。
+        記録が作り直されて、履歴の ID が古いままになっている写真は、ここで今の ID につなぎ直す。
+        """
+        relinked = 0
+        with self.lock:
+            try:
+                history: Dict[str, List[Tuple[int, int, str]]] = {}
+                for hid, file_id, src_path, dest_path in self.conn.execute(
+                        "SELECT id, file_id, src_path, dest_path FROM move_history") if moves else ():
+                    history.setdefault(dest_path, []).append((hid, file_id, src_path))
+                known_ids = {r[0] for r in self.conn.execute("SELECT id FROM files")} if history else set()
+                for old_path, new_path in moves:
+                    row = self.conn.execute("SELECT id FROM files WHERE path = ?", (old_path,)).fetchone()
+                    if row is None:
+                        continue
+                    cur = self.conn.execute(
+                        "UPDATE OR IGNORE files SET path = ?, filename = ? WHERE id = ?",
+                        (new_path, os.path.basename(new_path), row[0]))
+                    if cur.rowcount == 0:  # 今のパスを別の記録（ゴミ箱など）が使っている
+                        continue
+                    for hid, file_id, src_path in history.get(old_path, []):
+                        is_link = src_path == "__LINK__"  # リンクの履歴の ID は、元の写真を指している
+                        if is_link or file_id == row[0] or file_id not in known_ids:
+                            self.conn.execute(
+                                "UPDATE move_history SET dest_path = ?, file_id = ? WHERE id = ?",
+                                (new_path, file_id if is_link else row[0], hid))
+                    relinked += 1
+                self.conn.commit()
+                return relinked
+            except sqlite3.Error as e:
+                self.conn.rollback()
+                logger.error(f"Failed to relink moved files: {e}")
+                raise
+
+    def get_scan_snapshot(self) -> List[Tuple[str, int, float, str]]:
+        """ゴミ箱以外の全ファイルの (path, size, mtime, status)。ディスクとの差分を調べるために使う。"""
+        with self.lock:
+            return self.conn.execute(
+                "SELECT path, size, mtime, status FROM files WHERE status != 'trash'").fetchall()
 
     def clear_scan_records(self, root_path: Optional[str] = None) -> dict:
         """
@@ -356,7 +441,7 @@ class FileRegistryMixin(DatabaseBase):
                     else:
                         cur = self.conn.execute(
                             "INSERT OR IGNORE INTO files (path, filename, extension, size, mtime, status) "
-                            "VALUES (?, ?, ?, ?, ?, 'analyzed')",
+                            "VALUES (?, ?, ?, ?, ?, 'unprocessed')",
                             (full, name, ext, size, mtime),
                         )
                         if cur.rowcount > 0:

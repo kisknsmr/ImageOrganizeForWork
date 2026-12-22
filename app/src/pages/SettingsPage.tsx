@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api } from '../api/client'
 import { QueryState } from '../components/QueryState'
@@ -10,6 +10,7 @@ import { cleanFolderPath, pickFolderDialog } from '../utils/folderDialog'
 
 export function SettingsPage() {
   const toast = useToast()
+  const queryClient = useQueryClient()
   const clearLibrary = useClearLibrary()
   const [trashFolderInput, setTrashFolderInput] = useState<string | null>(null)
 
@@ -25,6 +26,21 @@ export function SettingsPage() {
     },
     onError: (error) => {
       toast.error(getApiErrorMessage(error), '設定の保存に失敗しました')
+    },
+  })
+
+  const aiFoldersMutation = useMutation({
+    mutationFn: (enabled: boolean) => api.updateSettings({ include_ai_folders: enabled }),
+    onSuccess: (res) => {
+      toast.success(
+        res.include_ai_folders ? '_AI_ フォルダも対象にします' : '_AI_ フォルダを対象から外しました',
+        '開発者モード',
+      )
+      // 対象の範囲が変わると、件数・AI 分類の候補・取り込みの確認結果がすべて変わる
+      queryClient.invalidateQueries()
+    },
+    onError: (error) => {
+      toast.error(getApiErrorMessage(error), '開発者モードを切り替えられませんでした')
     },
   })
 
@@ -135,6 +151,27 @@ export function SettingsPage() {
                 </button>
               </div>
             </div>
+          </article>
+
+          <article className="card">
+            <h3>開発者モード</h3>
+            <label className="ai-check-item">
+              <input
+                type="checkbox"
+                checked={data.include_ai_folders}
+                disabled={aiFoldersMutation.isPending}
+                onChange={(e) => aiFoldersMutation.mutate(e.target.checked)}
+              />
+              <span>_AI_ フォルダも対象にする（分類のやり直し用）</span>
+            </label>
+            <p className="muted md-body-small">
+              ON にすると、AI が分類した _AI_ フォルダの中も「取り込み」と「自動分類（AI）」の対象になります。
+              行き先が同じ写真は動かさず、違う写真だけを移します。
+            </p>
+            <p className="muted md-body-small">
+              重複・ピンボケ・類似・低容量のチェックは、この設定に関係なく _AI_ フォルダも対象です。
+              人物フォルダ（_AI_人物_）は、同じ写真を二重に数えないよう対象外です。
+            </p>
           </article>
 
           <article className="card">

@@ -1,10 +1,10 @@
 """DatabaseManager の部品: AI の画像特徴ベクトル（埋め込み）の保存と読み出し。"""
 import logging
+import os
 import sqlite3
 import time
-from typing import List, Optional, Tuple
+from typing import Callable, List, Optional, Tuple
 
-from src.config import config
 from src.utils import is_in_ai_folder, path_under_root
 
 from .base import DatabaseBase
@@ -38,6 +38,17 @@ class EmbeddingsMixin(DatabaseBase):
                 logger.error(f"save_embeddings_batch error: {e}")
                 return 0
 
+    def _ai_exclusion_rule(self) -> Callable[[str], bool]:
+        """AI 自動分類の対象から外すパスかどうかを答える関数を返す（モードの設定で範囲が変わる）。"""
+        prefix = self.ai_exclusion_prefix()
+        links = self._link_dest_keys() if self.includes_ai_folders() else set()
+
+        def is_excluded(path: str) -> bool:
+            return is_in_ai_folder(path, prefix) or (
+                bool(links) and os.path.normcase(os.path.normpath(path)) in links)
+
+        return is_excluded
+
     def get_files_needing_embedding(
         self,
         model_name: str,
@@ -47,6 +58,7 @@ class EmbeddingsMixin(DatabaseBase):
     ) -> List[Tuple[int, str, str]]:
         """指定モデルの埋め込みが未計算のファイル (id, path, extension) を返す（既定は画像のみ）。"""
         root_path = self.get_setting("root_path")
+        is_excluded = self._ai_exclusion_rule()
         with self.lock:
             try:
                 rows = self.conn.execute(
@@ -64,7 +76,7 @@ class EmbeddingsMixin(DatabaseBase):
                 for fid, path, ext in rows:
                     if root_path and not path_under_root(path, root_path):
                         continue
-                    if is_in_ai_folder(path, config.AI_FOLDER_PREFIX):
+                    if is_excluded(path):
                         continue
                     if not include_videos and self._is_video_entry(path, ext):
                         continue
@@ -79,6 +91,7 @@ class EmbeddingsMixin(DatabaseBase):
     def get_embedding_stats(self, model_name: str, include_videos: bool = False) -> dict:
         """現在のライブラリに対する AI 埋め込み進捗を返す（既定は画像のみ・動画除外）。"""
         root_path = self.get_setting("root_path")
+        is_excluded = self._ai_exclusion_rule()
         with self.lock:
             try:
                 rows = self.conn.execute(
@@ -97,7 +110,7 @@ class EmbeddingsMixin(DatabaseBase):
                 for path, ext, eid, dim in rows:
                     if root_path and not path_under_root(path, root_path):
                         continue
-                    if is_in_ai_folder(path, config.AI_FOLDER_PREFIX):
+                    if is_excluded(path):
                         excluded_ai += 1
                         continue
                     if not include_videos and self._is_video_entry(path, ext):
@@ -138,6 +151,7 @@ class EmbeddingsMixin(DatabaseBase):
     ) -> List[Tuple[int, str, str, str, float, int, str, bytes]]:
         """埋め込み済みファイル (id, path, filename, extension, mtime, size, status, vector) を返す。"""
         root_path = self.get_setting("root_path")
+        is_excluded = self._ai_exclusion_rule()
         with self.lock:
             try:
                 rows = self.conn.execute(
@@ -155,7 +169,7 @@ class EmbeddingsMixin(DatabaseBase):
                     path = row[1]
                     if root_path and not path_under_root(path, root_path):
                         continue
-                    if is_in_ai_folder(path, config.AI_FOLDER_PREFIX):
+                    if is_excluded(path):
                         continue
                     if not include_videos and self._is_video_entry(path, row[3]):
                         continue

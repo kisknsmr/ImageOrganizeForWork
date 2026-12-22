@@ -23,6 +23,7 @@ export function Topbar() {
   const incrementalScan = useIncrementalScan(false)
 
   const stats = useQuery({ queryKey: ['stats'], queryFn: api.stats, refetchInterval: 5000 })
+  const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings, staleTime: 60_000 })
   const job = useQuery({
     queryKey: ['scanStatus'],
     queryFn: api.scanStatus,
@@ -112,6 +113,17 @@ export function Topbar() {
         </Link>
 
         <div className="workspace-bar-actions">
+          {/* 分類済みの写真も動く設定なので、ON のままになっていることに気づけるようにする */}
+          {settings.data?.include_ai_folders && (
+            <Link
+              to="/settings"
+              className="wb-btn"
+              style={{ textDecoration: 'none', color: 'var(--amber-hi)' }}
+              title="開発者モード: _AI_ フォルダも取り込みと自動分類の対象です（クリックで設定を開く）"
+            >
+              _AI_ も対象
+            </Link>
+          )}
           <button
             type="button"
             className={`wb-btn ${!rootPath ? 'primary' : ''}`}

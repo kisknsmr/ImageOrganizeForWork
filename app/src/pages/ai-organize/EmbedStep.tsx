@@ -48,7 +48,7 @@ export function EmbedStep({ vm }: { vm: AiOrganizeVM }) {
               </span>
             )}
             {(aiCaps.data?.embedding_stats.excluded_ai ?? 0) > 0 && (
-              <span className="status-chip" title="「_AI_」フォルダへ分類済みのため次回解析から自動除外">
+              <span className="status-chip" title="「_AI_」フォルダへ分類済みの写真は対象外です。やり直すときは、設定の「開発者モード」で対象に含められます">
                 {aiPrefix}分類済 除外 {(aiCaps.data?.embedding_stats.excluded_ai ?? 0).toLocaleString()} 件
               </span>
             )}

@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api/client'
+import { AnalysisNotice } from '../components/AnalysisNotice'
 import { FolderDropPanel } from '../components/FolderDropPanel'
 import { PaneResizer } from '../components/PaneResizer'
 import { PreviewPane } from '../components/PreviewPane'
@@ -121,6 +122,9 @@ export function DuplicatesPage() {
 
   const moveSelectedToTrash = () => {
     if (!selectedIds.length || trashMutation.isPending) return
+    const keepsNone = currentGroup != null && currentGroup.items.every((item) => selectedIds.includes(item.id))
+    const warning = keepsNone ? 'この写真は 1 枚も残りません（すべてのコピーを選んでいます）。\n\n' : ''
+    if (!window.confirm(`${warning}${selectedIds.length} 件をゴミ箱へ移動しますか？`)) return
     trashMutation.mutate(selectedIds)
   }
 
@@ -198,6 +202,7 @@ export function DuplicatesPage() {
           未計算の重複候補が {pendingFullHash} 件あります。「完全 (精密)」を押すと計算します。
         </p>
       ) : null}
+      <AnalysisNotice />
       <QueryState
         isLoading={duplicates.isPending}
         isError={duplicates.isError}

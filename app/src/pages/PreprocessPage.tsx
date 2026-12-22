@@ -91,7 +91,7 @@ export function PreprocessPage() {
     mutationFn: async () => {
       const found = emptyDirs.data?.total ?? 0
       const sample = (emptyDirs.data?.samples ?? []).slice(0, 10).join('\n  ')
-      const more = found > (emptyDirs.data?.samples.length ?? 0) ? '\n  ...' : ''
+      const more = found > 10 ? '\n  ...' : ''
       const confirmed = window.confirm(
         `「${rootPath}」の空フォルダ ${found.toLocaleString()} 個を削除します。\n` +
           '空フォルダだけが入れ子になっている場合は、何階層でもまとめて消えます。\n' +

@@ -3,7 +3,9 @@ import logging
 import os
 import sqlite3
 import time
-from typing import List, Tuple
+from typing import List, Set, Tuple
+
+from src.config import config
 
 from .base import DatabaseBase
 
@@ -90,6 +92,40 @@ class MoveHistoryMixin(DatabaseBase):
             except sqlite3.Error as e:
                 logger.error(f"get_move_batch_items error: {e}")
                 return []
+
+    def forget_undone_moves(self, batch_id: str, file_ids: List[int]) -> int:
+        """
+        元に戻せた写真の履歴だけを消す（戻せなかった写真の履歴は、やり直せるように残す）。
+
+        そのバッチより後に動かした履歴も一緒に消す。最初の場所まで戻った写真には不要で、
+        残すと、後のバッチを取り消したときに途中の分類フォルダへ逆戻りするため。
+        ほかのバッチが作ったリンク（__LINK__）の履歴は、リンクが残っているので消さない。
+        """
+        removed = 0
+        with self.lock:
+            try:
+                first = self.conn.execute(
+                    "SELECT MIN(id) FROM move_history WHERE batch_id = ?", (batch_id,)).fetchone()[0]
+                if first is None:
+                    return 0
+                for start in range(0, len(file_ids), config.BATCH_SIZE_DELETE):
+                    chunk = file_ids[start:start + config.BATCH_SIZE_DELETE]
+                    marks = ",".join("?" for _ in chunk)
+                    removed += self.conn.execute(
+                        f"DELETE FROM move_history WHERE id >= ? AND file_id IN ({marks}) "
+                        f"AND (batch_id = ? OR src_path != '__LINK__')",
+                        [first, *chunk, batch_id]).rowcount
+                self.conn.commit()
+            except sqlite3.Error as e:
+                logger.error(f"forget_undone_moves error: {e}")
+        return removed
+
+    def _link_dest_keys(self) -> Set[str]:
+        """近道（リンク・コピー）として作ったファイルのパス一覧。同じ写真を二重に扱わないために使う。"""
+        with self.lock:
+            rows = self.conn.execute(
+                "SELECT dest_path FROM move_history WHERE src_path = '__LINK__'").fetchall()
+        return {os.path.normcase(os.path.normpath(path)) for (path,) in rows if path}
 
     def delete_move_batch(self, batch_id: str) -> int:
         with self.lock:
