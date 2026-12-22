@@ -14,6 +14,10 @@ struct BackendProcess(Mutex<Option<Child>>);
 
 const DEFAULT_BACKEND_PORT: &str = "18765";
 
+/// 終了の合図から、この時間たってもアプリが終われないときは強制的に終える。
+/// 普段の終了は一瞬で終わるので、この見張りが働くのは固まったときだけ。
+const EXIT_WATCHDOG: Duration = Duration::from_secs(5);
+
 fn backend_port() -> String {
     std::env::var("PHOTOSORTX_API_PORT")
         .ok()
@@ -136,6 +140,17 @@ fn kill_backend(mut child: Child) {
     eprintln!("[backend] uvicorn を停止しました。");
 }
 
+/// 裏側（uvicorn）を止める。2 回目以降の呼び出しは何もしない。
+fn stop_backend(app_handle: &tauri::AppHandle) {
+    if let Some(state) = app_handle.try_state::<BackendProcess>() {
+        if let Ok(mut guard) = state.0.lock() {
+            if let Some(child) = guard.take() {
+                kill_backend(child);
+            }
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let child = spawn_backend();
@@ -147,14 +162,23 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|app_handle, event| {
-            if let tauri::RunEvent::Exit = event {
-                if let Some(state) = app_handle.try_state::<BackendProcess>() {
-                    if let Ok(mut guard) = state.0.lock() {
-                        if let Some(child) = guard.take() {
-                            kill_backend(child);
-                        }
-                    }
+            match event {
+                // 終了の合図の時点で裏側を止め、終わり切れない場合の見張りを付ける。
+                // Exit まで待たない理由: 外から全部の窓へ閉じる合図（WM_CLOSE）が届くと
+                // （例: /F なしの taskkill）、tao の見えない内部窓が先に壊れ、
+                // Exit が来ないままアプリと裏側が残り続けるため。
+                // ※ prevent_exit で終了を取り消す使い方を始めたら、この見張りを見直すこと。
+                tauri::RunEvent::ExitRequested { .. } => {
+                    stop_backend(app_handle);
+                    std::thread::spawn(|| {
+                        std::thread::sleep(EXIT_WATCHDOG);
+                        eprintln!("[app] 終了処理が進まないため、強制的に終了します。");
+                        std::process::exit(0);
+                    });
                 }
+                // 念のため（ExitRequested を通らない終わり方に備える）
+                tauri::RunEvent::Exit => stop_backend(app_handle),
+                _ => {}
             }
         });
 }
