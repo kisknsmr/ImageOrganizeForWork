@@ -7,6 +7,9 @@ from .base import DatabaseBase
 
 logger = logging.getLogger(__name__)
 
+#: ピンボケの測り方の版。計算方法を変えたら増やす（以前の数値は、起動時に消して測り直す）
+BLUR_METHOD = "2"
+
 
 class SchemaMixin(DatabaseBase):
     """表（テーブル）の作成と、既存 DB への項目の追加"""
@@ -48,6 +51,7 @@ class SchemaMixin(DatabaseBase):
                 if self._migrate_add_column(c, 'files', 'analyzed_at', 'REAL'):
                     self._mark_existing_results_as_analyzed(c)
                 c.execute('CREATE INDEX IF NOT EXISTS idx_analyzed_at ON files (analyzed_at)')
+                self._discard_old_blur_scores(c)
                 # カスタムカテゴリの CLIP 用プロンプト（任意）
                 self._migrate_add_column(c, 'custom_categories', 'prompt', 'TEXT')
                 # AI 画像特徴ベクトル（CLIP 等の L2 正規化済み float32 埋め込み）
@@ -136,6 +140,19 @@ class SchemaMixin(DatabaseBase):
         cursor.execute(
             "UPDATE files SET analyzed_at = ? "
             "WHERE hash_value IS NOT NULL OR status IN ('missing', 'skipped', 'error')", (time.time(),))
+
+    @staticmethod
+    def _discard_old_blur_scores(cursor) -> None:
+        """
+        ピンボケの測り方が変わっていたら、以前の数値を消して解析をやり直す対象に戻す（1 回だけ）。
+
+        重複・類似の結果はそのまま使えるので消さない。0 は動画など、もともと判定しないファイル。
+        """
+        current = cursor.execute("SELECT value FROM settings WHERE key = 'blur_method'").fetchone()
+        if current and current[0] == BLUR_METHOD:
+            return
+        cursor.execute("UPDATE files SET blur_score = NULL, analyzed_at = NULL WHERE blur_score > 0")
+        cursor.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('blur_method', ?)", (BLUR_METHOD,))
 
     @staticmethod
     def _migrate_add_column(cursor, table: str, column: str, col_type: str) -> bool:

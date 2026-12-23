@@ -3,11 +3,12 @@ from __future__ import annotations
 
 from typing import Optional
 
-import numpy as np
 from fastapi import APIRouter, HTTPException, Query
 
 from ...config import config
+from ...services.ai_category_service import MODEL_ID
 from ...services.duplicate_service import run_full_hash
+from ...services.similar_service import group_similar
 from .. import state
 
 router = APIRouter()
@@ -20,45 +21,15 @@ def _run_full_hash() -> None:
 
 def _similar_groups(distance: int, max_items: int) -> tuple[list[dict], int, int]:
     """
-    pHash のハミング距離が distance 以下の画像をグループ化する。
+    よく似た写真をグループ化する。
 
     Returns:
         (groups, scanned, available) — scanned は実際に比較した件数、
         available は打ち切り前の候補総数。max_items で切られたことを UI に伝える。
     """
-    all_rows = state.db.get_files_with_phash()
-    available = len(all_rows)
-    rows = all_rows[:max_items]
-
-    ids: list[int] = []
-    hashes: list[int] = []
-    for fid, _path, phash, _mtime, _size in rows:
-        try:
-            hashes.append(int(phash, 16))
-        except (TypeError, ValueError):
-            continue
-        ids.append(fid)
-
-    scanned = len(ids)
-    if scanned == 0:
-        return [], 0, available
-
-    # 総当たりだが、XOR と popcount を numpy でベクトル化して 1 シード 1 回の演算にする。
-    # Python ループで hamming_dist を呼ぶと 5000 件で 2500 万回の関数呼び出しになる。
-    hash_arr = np.array(hashes, dtype=np.uint64)
-
-    visited = np.zeros(scanned, dtype=bool)
-    groups: list[dict] = []
-    for i in range(scanned):
-        if visited[i]:
-            continue
-        dist = np.bitwise_count(np.bitwise_xor(hash_arr, hash_arr[i]))
-        member_idx = np.flatnonzero((dist <= distance) & ~visited)
-        if member_idx.size < 2:
-            continue
-        visited[member_idx] = True
-        groups.append(_group_payload([{"id": ids[j]} for j in member_idx]))
-    return groups, scanned, available
+    rows = state.db.get_similarity_rows(MODEL_ID)
+    groups, scanned = group_similar(rows[:max_items], distance)
+    return [_group_payload([{"id": fid} for fid in ids]) for ids in groups], scanned, len(rows)
 
 
 def _group_payload(members: list[dict]) -> dict:
@@ -121,7 +92,7 @@ def duplicates_full_hash_start() -> dict:
 
 
 @router.get("/api/blurry")
-def blurry(threshold: int = Query(config.DEFAULT_BLUR_THRESHOLD, ge=1, le=1000)) -> dict:
+def blurry(threshold: int = Query(config.DEFAULT_BLUR_THRESHOLD, ge=1, le=config.MAX_BLUR_THRESHOLD)) -> dict:
     rows = state.db.get_blurry_files(threshold)
     available = state.db.count_blurry_files(threshold)
     return {
@@ -154,7 +125,7 @@ def tiny_files(
 @router.get("/api/similar")
 def similar(
     distance: int = Query(config.DEFAULT_SIMILARITY_THRESHOLD, ge=0, le=config.MAX_SIMILARITY_DISTANCE),
-    max_items: int = Query(5000, ge=1, le=50000),
+    max_items: int = Query(50000, ge=1, le=50000),
 ) -> dict:
     groups, scanned, available = _similar_groups(distance, max_items)
     return {

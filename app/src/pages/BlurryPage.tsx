@@ -33,7 +33,7 @@ export function BlurryPage() {
   const [showFolderPanel, setShowFolderPanel] = useState(false)
 
   const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings })
-  const threshold = thresholdInput ?? settings.data?.defaults.blur_threshold ?? 20
+  const threshold = thresholdInput ?? settings.data?.defaults.blur_threshold ?? 50
 
   const blurry = useQuery({
     queryKey: ['blurry', threshold],
@@ -170,21 +170,22 @@ export function BlurryPage() {
         <article className="card">
           <div className="row">
             <label className="muted">
-              ぼけしきい値:
+              くっきり度:
               <input
                 className="input"
                 type="number"
                 min={1}
-                max={1000}
+                max={100}
                 value={threshold}
                 onChange={(e) => {
-                  setThresholdInput(Math.min(1000, Math.max(1, Number(e.target.value) || 1)))
+                  setThresholdInput(Math.min(100, Math.max(1, Number(e.target.value) || 1)))
                   setPage(1)
                   setSelectedIds([])
                 }}
                 disabled={busy}
                 style={{ width: 88, marginLeft: 8 }}
               />
+              <span style={{ marginLeft: 4 }}>未満</span>
             </label>
             <button className="button secondary" type="button" disabled={busy || !items.length} onClick={selectPage}>
               このページを全選択
@@ -205,13 +206,14 @@ export function BlurryPage() {
             </button>
           </div>
           <p className="muted">
-            しきい値未満のぼけ候補: {total} 件（このページに {items.length} 件を表示）
+            ピンボケ候補: {total.toLocaleString()} 件（このページに {items.length} 件を表示）。くっきり度は 1〜100 で、小さいほどぼけています。
+            わざと背景をぼかした写真も入ることがあるので、消す前に確かめてください。
           </p>
           <TruncationNotice
             info={blurry.data}
             shown={total}
             subject="ぼけ候補"
-            hint="しきい値を下げて絞り込んでください。"
+            hint="くっきり度の数字を下げて絞り込んでください。"
           />
         </article>
       </div>
@@ -246,7 +248,7 @@ export function BlurryPage() {
                 />
                 <img src={api.thumbnailUrl(item.id)} alt={item.filename} loading="lazy" />
                 <span>{item.filename}</span>
-                <p className="thumb-meta">blur: {item.blur_score ?? '-'}</p>
+                <p className="thumb-meta">くっきり度 {typeof item.blur_score === 'number' ? Math.round(item.blur_score) : '-'}</p>
               </label>
             ))}
         </div>

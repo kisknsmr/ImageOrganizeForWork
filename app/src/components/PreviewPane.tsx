@@ -301,11 +301,11 @@ export function PreviewPane({
             )}
             {(typeof qualityScore === 'number' || typeof blurScore === 'number') && (
               <div className="preview-row">
-                <dt>品質 / ぼけ</dt>
+                <dt>画質</dt>
                 <dd>
                   {typeof qualityScore === 'number' ? `品質 ${qualityScore.toFixed(2)}` : ''}
                   {typeof qualityScore === 'number' && typeof blurScore === 'number' ? ' · ' : ''}
-                  {typeof blurScore === 'number' ? `ぼけ ${Math.round(blurScore)}` : ''}
+                  {typeof blurScore === 'number' ? `くっきり度 ${Math.round(blurScore)}` : ''}
                 </dd>
               </div>
             )}

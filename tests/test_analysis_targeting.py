@@ -16,6 +16,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from src.config import config
 from src.database import DatabaseManager
 from src.services.scan_analyze_service import run_analyze, run_scan
 
@@ -78,7 +79,7 @@ class TestMovedBeforeAnalysis(_LibraryCase):
         result = run_analyze(self.db)
         self.assertEqual((result["processed"], result["total"]), (3, 3))
         self.assertEqual([sorted(ids) for _h, _s, ids in self.db.get_duplicate_groups()], [sorted(self.ids[:2])])
-        self.assertEqual([fid for fid, _p in self.db.get_blurry_files(20)], [self.ids[2]])
+        self.assertEqual([fid for fid, _p in self.db.get_blurry_files(config.DEFAULT_BLUR_THRESHOLD)], [self.ids[2]])
         self.assertEqual(len(self.db.get_files_with_phash()), 3)
         self.assertEqual(self.db.get_library_stats()["analyzed"], 3)
 

@@ -7,7 +7,7 @@ import { QueryState } from '../components/QueryState'
 export function CleanupPage() {
   // しきい値はサーバーの既定値に追従させる（各詳細ページと同じ値で数えるため）
   const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings })
-  const blurThreshold = settings.data?.defaults.blur_threshold ?? 20
+  const blurThreshold = settings.data?.defaults.blur_threshold ?? 50
   const similarDistance = settings.data?.defaults.similarity_threshold ?? 5
 
   // queryKey は各詳細ページと揃える。別キーにすると同じ解析を二重に走らせてしまう
@@ -20,13 +20,14 @@ export function CleanupPage() {
     queryKey: ['duplicates', false],
     queryFn: () => api.duplicates(false),
   })
+
+  // 類似は全写真を比べ、空フォルダは全フォルダを見て回るので時間がかかる。待たずに、ほかの結果を先に出す
   const similar = useQuery({
     queryKey: ['similar', similarDistance],
     queryFn: () => api.similar(similarDistance),
     enabled: settings.isSuccess,
+    refetchOnWindowFocus: false,
   })
-
-  // フォルダを全部見て回るので時間がかかることがある。待たずに、ほかの結果を先に出す
   const rootPath = settings.data?.root_path ?? ''
   const emptyDirs = useQuery({
     queryKey: ['emptyDirsCheck', rootPath],
@@ -34,7 +35,7 @@ export function CleanupPage() {
     enabled: rootPath !== '',
   })
 
-  const isLoading = settings.isPending || blurry.isPending || duplicates.isPending || similar.isPending
+  const isLoading = settings.isPending || blurry.isPending || duplicates.isPending
   const isError = settings.isError || blurry.isError || duplicates.isError || similar.isError
 
   const cards = [
@@ -48,15 +49,15 @@ export function CleanupPage() {
     {
       to: '/blurry',
       title: 'ピンボケ候補',
-      value: blurry.data?.items.length ?? 0,
+      value: blurry.data?.available ?? 0,
       unit: '件',
       note: 'ぼやけている可能性がある写真',
     },
     {
       to: '/similar',
       title: '類似写真',
-      value: similar.data?.groups.length ?? 0,
-      unit: 'グループ',
+      value: similar.data?.groups.length ?? null,
+      unit: similar.data ? 'グループ' : '数えています',
       note: '見た目がよく似た写真（連写など）',
     },
     {

@@ -84,8 +84,11 @@ class AppConfig:
     MAX_SIMILARITY_DISTANCE: int = 25
 
     # ピンボケ検出設定
-    DEFAULT_BLUR_THRESHOLD: int = 20
-    MAX_BLUR_THRESHOLD: int = 50
+    #: くっきり度（1〜100）がこの値より小さい写真をピンボケ候補にする
+    DEFAULT_BLUR_THRESHOLD: int = 50
+    MAX_BLUR_THRESHOLD: int = 100
+    #: ピンボケの判定に使う長辺の画素数。そろえてから測るので、画素数の違いに左右されない
+    BLUR_ANALYSIS_SIZE: int = 800
     BLUR_LIST_LIMIT: int = 2000
 
     # クラスタリング設定

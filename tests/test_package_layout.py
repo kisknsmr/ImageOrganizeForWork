@@ -65,7 +65,8 @@ EXPECTED_DB_MEMBERS = {
     'sync_folder_files_with_relink', 'update_analysis_result', 'update_full_hash',
     'update_triage_status', 'upsert_custom_category',
     # 2026-12-23 追加: 上書きしない移動、解析漏れの修正、_AI_ フォルダも対象にするモード
-    '_ai_exclusion_rule', '_link_dest_keys', '_locate_moved_file', '_mark_existing_results_as_analyzed', '_move_on_disk',
+    '_ai_exclusion_rule', '_discard_old_blur_scores', '_link_dest_keys', 'get_similarity_rows',
+    '_locate_moved_file', '_mark_existing_results_as_analyzed', '_move_on_disk',
     '_path_used_by_other', 'ai_exclusion_prefix', 'forget_undone_moves', 'get_scan_snapshot',
     'includes_ai_folders', 'refresh_changed_files', 'relink_moved_files', 'set_include_ai_folders',
 }

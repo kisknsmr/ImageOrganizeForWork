@@ -159,7 +159,7 @@ export const api = {
         triage_status: triageStatus,
       }).toString()}`,
     ),
-  blurry: (threshold = 20) => request<BlurryResponse>(`/api/blurry?threshold=${threshold}`),
+  blurry: (threshold: number) => request<BlurryResponse>(`/api/blurry?threshold=${threshold}`),
   tiny: (maxSizeKb = 10) => request<TinyResponse>(`/api/tiny?max_size_kb=${maxSizeKb}`),
   settings: () => request<AppSettings>('/api/settings'),
   updateSettings: (payload: { trash_folder?: string; include_ai_folders?: boolean }) =>

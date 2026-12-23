@@ -96,7 +96,7 @@ export function TriageStage({ vm }: { vm: TriageVM }) {
                 )}
                 {typeof current.blur_score === 'number' && (
                   <span className="status-chip">
-                    ぼけ <b>{Math.round(current.blur_score)}</b>
+                    くっきり度 <b>{Math.round(current.blur_score)}</b>
                   </span>
                 )}
                 <span className="stage-counter">

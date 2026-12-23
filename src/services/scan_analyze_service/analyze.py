@@ -144,16 +144,58 @@ def _head_md5(path: str) -> Optional[str]:
         return None
 
 
+#: ピンボケの判定で、画像を縦横いくつのマスに分けるか
+_BLUR_TILES = 8
+#: 判定のためにもう一度ぼかすときの幅（画素）
+_BLUR_KERNEL = 9
+#: 隣との明るさの差がこれ以下なら輪郭とみなさない。
+#: 強くぼけた写真は明るさが1段ずつ変わり、その段差だけが「くっきり」見えてしまう
+_BLUR_MIN_EDGE = 1
+#: マスの中の輪郭の量（明るさの差の平均）がこれ以下なら、輪郭の無いマスとみなす。
+#: JPEG 保存で出るわずかな段差だけを採点しないため（実際の写真では 2.6 以上が 99.5%）
+_BLUR_MIN_DETAIL = 0.2
+
+
+def _tile_means(values: np.ndarray) -> np.ndarray:
+    """画像を縦横 _BLUR_TILES 等分した、マスごとの平均。"""
+    height, width = (size // _BLUR_TILES for size in values.shape)
+    trimmed = values[: height * _BLUR_TILES, : width * _BLUR_TILES]
+    return trimmed.reshape(_BLUR_TILES, height, _BLUR_TILES, width).mean(axis=(1, 3))
+
+
 def _blur_from_gray(gray) -> float:
     """
-    グレースケール配列からぼけスコア（Laplacian 分散）を求める。
+    グレースケール配列から「くっきり度」（1〜100、小さいほどぼけている）を求める。
 
-    出力は CV_32F。CV_64F だと 3000x2000 で 48MB の中間配列になり、
-    メモリ帯域で律速する。float32 でも 8bit 入力の畳み込み結果を表すには
-    精度が十分で、実測でスコアのずれは有効数字 8 桁目（しきい値は整数運用
-    なので影響しない）。実測 2.3 倍速い。
+    わざともう一度ぼかして、輪郭がどれだけ弱まるかを測る。くっきりした写真は大きく弱まり、
+    もともとぼけた写真はほとんど変わらない（Crete らの再ぼかし法）。
+      - 長辺をそろえてから測るので、画素数の違いに左右されない
+      - 輪郭の多いマスだけを見るので、空や壁などの無地が広くても「ぼけ」と間違えない
+      - 縦と横を別々に測って悪い方を採るので、一方向だけの手ブレも見つかる
+
+    0 は「判定できなかった」の印なので返さない。
     """
-    return float(cv2.Laplacian(gray, cv2.CV_32F).var())
+    scale = config.BLUR_ANALYSIS_SIZE / max(gray.shape)
+    if scale < 1:
+        gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    if min(gray.shape) <= _BLUR_TILES:
+        return 100.0  # 小さすぎて判定できない。消す候補には入れない
+
+    image = gray.astype(np.float32)
+    detail = 0.0
+    lost = []
+    for axis, kernel in ((1, (_BLUR_KERNEL, 1)), (0, (1, _BLUR_KERNEL))):
+        edges = np.abs(np.diff(image, axis=axis))
+        softened = np.abs(np.diff(cv2.blur(image, kernel), axis=axis))
+        is_edge = edges > _BLUR_MIN_EDGE
+        strength = _tile_means(edges * is_edge)
+        lost.append(_tile_means(np.maximum(0, edges - softened) * is_edge) / (strength + 1e-3))
+        detail = detail + strength
+    has_detail = detail > _BLUR_MIN_DETAIL
+    if not has_detail.any():
+        return 1.0  # 輪郭がどこにも無い。何も写っていないか、極端にぼけている
+    sharpness = np.minimum(*lost)[has_detail & (detail >= np.median(detail))]
+    return float(np.clip(100 * np.percentile(sharpness, 75), 1.0, 100.0))
 
 
 def _phash_from_gray(gray) -> str:
@@ -261,8 +303,6 @@ def _analyze_media(path: str, ext: str) -> dict:
         if len(data) <= config.MAX_IMAGE_SIZE_FOR_ANALYSIS:
             gray = decode_grayscale(data, path)
             if gray is not None:
-                # ぼけスコアは原寸で求める（縮小すると値が変わり、
-                # ユーザーが設定したしきい値の意味が変わってしまう）
                 result["blur"] = _blur_from_gray(gray)
                 result["phash"] = _phash_from_gray(gray)
 

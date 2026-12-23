@@ -176,7 +176,7 @@ export function SettingsPage() {
 
           <article className="card">
             <h3>しきい値（既定値）</h3>
-            <p className="muted md-body-small">ぼけしきい値: {data.defaults.blur_threshold}</p>
+            <p className="muted md-body-small">ピンボケ: くっきり度 {data.defaults.blur_threshold} 未満</p>
             <p className="muted md-body-small">
               類似距離: {data.defaults.similarity_threshold}（最大 {data.defaults.max_similarity_distance}）
             </p>

@@ -185,6 +185,24 @@ class CleanupMixin(DatabaseBase):
             items = [it for it in items if path_under_root(it[1], root_path)]
         return items
 
+    def get_similarity_rows(self, model_name: str):
+        """
+        類似写真を探すための (id, phash, 撮影時刻, AI ベクトル) を ID 順に返す。
+
+        撮影時刻は、写真の記録かファイル名から分かるものだけ（保存日時は連写の判断に使えない）。
+        分からない項目は None。
+        """
+        targets = {row[0] for row in self.get_files_with_phash()}
+        with self.lock:
+            rows = self.conn.execute(
+                "SELECT f.id, f.p_hash, CASE WHEN x.taken_source != 'mtime' THEN x.taken_at END, "
+                "       CASE WHEN e.dim > 0 THEN e.vector END "
+                "FROM files f "
+                "LEFT JOIN file_exif x ON x.file_id = f.id "
+                "LEFT JOIN file_embeddings e ON e.file_id = f.id AND e.model_name = ? "
+                "WHERE f.p_hash IS NOT NULL AND f.p_hash != '' ORDER BY f.id", (model_name,)).fetchall()
+        return [row for row in rows if row[0] in targets]
+
     def get_files_with_phash(self):
         """p_hash を持つファイルを返す。空文字（解析スキップ分）は候補にしない。"""
         root_path = self.get_setting("root_path")

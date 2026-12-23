@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { api } from '../api/client'
 import { AnalysisNotice } from '../components/AnalysisNotice'
@@ -14,10 +14,21 @@ import { getApiErrorMessage, useToast } from '../components/useToast'
 import { useDraggableFiles } from '../hooks/useDraggableFiles'
 import { useResizablePane } from '../hooks/useResizablePane'
 import { useViewMode } from '../hooks/useViewMode'
-import type { FileItem } from '../types'
+import type { FileItem, SimilarGroup, SimilarResponse } from '../types'
+
+/** 片付けた写真をグループから外す。代表が無くなったら、サーバーと同じ基準（くっきり度→サイズ）で選び直す */
+function withoutItems(group: SimilarGroup, removed: Set<number>): SimilarGroup {
+  const items = group.items.filter((item) => !removed.has(item.id))
+  if (items.length === group.items.length) return group
+  const best =
+    items.find((item) => item.id === group.best_id) ??
+    [...items].sort((a, b) => (b.blur_score ?? 0) - (a.blur_score ?? 0) || b.size - a.size)[0]
+  return { ...group, items, count: items.length, best_id: best?.id ?? null }
+}
 
 export function SimilarPage() {
   const toast = useToast()
+  const queryClient = useQueryClient()
   const view = useViewMode('similar')
   const pane = useResizablePane('similar')
   const [previewItem, setPreviewItem] = useState<FileItem | null>(null)
@@ -36,6 +47,8 @@ export function SimilarPage() {
   const similar = useQuery({
     queryKey: ['similar', distance],
     queryFn: () => api.similar(distance),
+    // 全写真を比べるので、ウィンドウを切り替えるたびにはやり直さない
+    refetchOnWindowFocus: false,
   })
   const folders = useQuery({
     queryKey: ['folders'],
@@ -62,7 +75,7 @@ export function SimilarPage() {
 
   const trashMutation = useMutation({
     mutationFn: (ids: number[]) => api.batchMoveToTrash(ids),
-    onSuccess: async (res) => {
+    onSuccess: async (res, ids) => {
       const failed = res.failed_ids?.length ?? 0
       if (failed > 0) {
         toast.warning(`移動: ${res.moved} 件 / 失敗: ${failed} 件`, 'Similar')
@@ -70,7 +83,15 @@ export function SimilarPage() {
         toast.success(`${res.moved} 件をゴミ箱へ送りました`, 'Similar')
       }
       setSelectedIds([])
-      await similar.refetch()
+      // 全写真の比べ直しには数秒かかる。1 組ごとに待たせないよう、片付けた写真だけを一覧から外す
+      const removed = new Set(ids.filter((id) => !res.failed_ids?.includes(id)))
+      await queryClient.cancelQueries({ queryKey: ['similar'] })
+      queryClient.setQueriesData<SimilarResponse>({ queryKey: ['similar'] }, (data) =>
+        data && {
+          ...data,
+          groups: data.groups.map((group) => withoutItems(group, removed)).filter((group) => group.items.length > 1),
+        },
+      )
     },
     onError: (error) => {
       toast.error(getApiErrorMessage(error), 'ゴミ箱移動に失敗しました')
@@ -88,7 +109,8 @@ export function SimilarPage() {
         toast.success(`${res.moved} 件を「${folderLabel}」へ移動しました`, 'Similar')
       }
       setSelectedIds([])
-      await similar.refetch()
+      // 移動してもグループは変わらない。保存場所の表示だけ、裏で更新する
+      void similar.refetch()
     },
     onError: (error) => {
       toast.error(getApiErrorMessage(error), '移動に失敗しました')
@@ -113,7 +135,8 @@ export function SimilarPage() {
       <header className="page-header">
         <h2>類似写真グループ</h2>
         <p className="page-subtitle">
-          見た目がよく似た写真のまとまりを確認し、いちばん良い 1 枚を残して残りを片付けます。
+          見た目がよく似た写真のまとまりを確認し、いちばん良い 1 枚を残して残りを片付けます。AI
+          解析が済んだ写真は、同じ場面かどうかも確かめています。
         </p>
       </header>
       <div className="toolbar">
@@ -184,7 +207,7 @@ export function SimilarPage() {
         isError={similar.isError}
         error={similar.error}
         isEmpty={!similar.isPending && !similar.isError && groups.length === 0}
-        loadingMessage="類似グループを分析中..."
+        loadingMessage="全部の写真を見比べています。数秒かかります..."
         emptyMessage="類似グループは見つかりませんでした。"
       />
       <TruncationNotice
