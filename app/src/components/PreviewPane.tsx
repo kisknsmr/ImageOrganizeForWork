@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { api } from '../api/client'
 import type { PreviewTarget } from '../types'
-import { formatFileSize, formatTimestamp } from '../utils/format'
+import { formatFileSize, formatTimestamp, parentFolder } from '../utils/format'
 import { getApiErrorMessage, useToast } from './useToast'
 
 type PreviewPaneProps = {
@@ -25,15 +25,10 @@ type PreviewPaneProps = {
   extraAction?: ReactNode
 }
 
-function getParentDir(path: string): string {
-  const idx = Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/'))
-  return idx > 0 ? path.slice(0, idx) : path
-}
-
 const TRIAGE_LABEL: Record<string, string> = {
-  keep: 'Keep（残す）',
-  discard: 'Discard（捨てる候補）',
-  skip: 'Skip（保留）',
+  keep: '残す',
+  discard: '捨てる候補',
+  skip: 'あとで',
 }
 
 /**
@@ -55,6 +50,7 @@ export function PreviewPane({
 }: PreviewPaneProps) {
   const toast = useToast()
   const [lightboxOpen, setLightboxOpen] = useState(false)
+  const [brokenId, setBrokenId] = useState<number | null>(null)
 
   const info = useQuery({
     queryKey: ['file-info', item?.id],
@@ -158,7 +154,7 @@ export function PreviewPane({
         : `${data.lat.toFixed(5)}, ${data.lon.toFixed(5)}`
       : null
 
-  const parentDir = getParentDir(item.path)
+  const parentDir = parentFolder(item.path)
 
   const handleOpenFolder = () => {
     api
@@ -222,15 +218,25 @@ export function PreviewPane({
           </div>
         </div>
 
-        <button
-          type="button"
-          className="preview-media-box preview-media-trigger"
-          onClick={() => setLightboxOpen(true)}
-          title="クリックで全画面拡大表示"
-        >
-          <img src={api.previewUrl(item.id, 1400)} alt={item.filename} />
-          <span className="preview-zoom-hint">クリックで拡大</span>
-        </button>
+        {brokenId === item.id ? (
+          <div className="preview-media-box">
+            <p className="preview-media-placeholder">
+              画像を開けません。
+              <br />
+              壊れているか、写真ではないファイルの可能性があります。
+            </p>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="preview-media-box preview-media-trigger"
+            onClick={() => setLightboxOpen(true)}
+            title="クリックで全画面拡大表示"
+          >
+            <img src={api.previewUrl(item.id, 1400)} alt={item.filename} onError={() => setBrokenId(item.id)} />
+            <span className="preview-zoom-hint">クリックで拡大</span>
+          </button>
+        )}
 
         {extraAction && <div className="preview-extra-action">{extraAction}</div>}
 

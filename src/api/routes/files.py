@@ -17,8 +17,8 @@ from ..media import (
 )
 from ..schemas import (
     BatchMoveRequest,
-    BatchTrashRequest,
     BatchTriageRequest,
+    FileIdsRequest,
     MoveFileRequest,
     TriageRequest,
 )
@@ -213,7 +213,7 @@ def batch_move(payload: BatchMoveRequest) -> dict:
 
 
 @router.post("/api/files/batch-trash")
-def batch_move_to_trash(payload: BatchTrashRequest) -> dict:
+def batch_move_to_trash(payload: FileIdsRequest) -> dict:
     moved = 0
     failed: list[int] = []
     for file_id in payload.file_ids:
@@ -222,6 +222,13 @@ def batch_move_to_trash(payload: BatchTrashRequest) -> dict:
         else:
             failed.append(file_id)
     return {"ok": True, "moved": moved, "failed_ids": failed}
+
+
+@router.post("/api/files/batch-restore")
+def batch_restore(payload: FileIdsRequest) -> dict:
+    """ゴミ箱の写真を元の場所へ戻す。戻せなかったものは failed_ids で返す"""
+    failed = [file_id for file_id in payload.file_ids if not state.db.restore_from_trash(file_id)]
+    return {"ok": True, "restored": len(payload.file_ids) - len(failed), "failed_ids": failed}
 
 
 @router.delete("/api/files/{file_id}")

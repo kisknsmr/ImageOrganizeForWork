@@ -2,13 +2,15 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
-import { PageSizeSelect } from '../components/PageSizeSelect'
+import { Pager } from '../components/Pager'
 import { PaneResizer } from '../components/PaneResizer'
 import { PreviewPane } from '../components/PreviewPane'
 import { QueryState } from '../components/QueryState'
 import { ResizableLayout } from '../components/ResizableLayout'
+import { SelectAllButton } from '../components/SelectAllButton'
 import { Spinner } from '../components/Spinner'
-import { ViewControls } from '../components/ViewControls'
+import { Thumb } from '../components/Thumb'
+import { ViewMenu } from '../components/ViewMenu'
 import { getApiErrorMessage, useToast } from '../components/useToast'
 import { useFitPageSize } from '../hooks/useFitPageSize'
 import { usePageSize } from '../hooks/usePageSize'
@@ -20,6 +22,7 @@ import type {
   AiReviewFolderKind,
   PreviewTarget,
 } from '../types'
+import { shortFolder } from '../utils/format'
 
 type KindFilter = 'all' | AiReviewFolderKind
 
@@ -35,13 +38,6 @@ const KIND_FILTER_CHIPS: Array<{ id: KindFilter; label: string }> = [
   { id: 'event', label: 'イベント' },
   { id: 'people', label: '人物' },
 ]
-
-function shortFolderLabel(folder: string | null): string {
-  if (!folder) return ''
-  const parts = folder.split(/[\\/]/).filter(Boolean)
-  if (parts.length <= 2) return folder
-  return `…\\${parts.slice(-2).join('\\')}`
-}
 
 function summarizeCancelResult(res: AiReviewCancelResult): string {
   const parts: string[] = []
@@ -180,13 +176,13 @@ export function CategoryReviewPage() {
 
       const msg = summarizeCancelResult(res)
       if (res.failed_ids.length > 0) {
-        toast.warning(`${msg}（失敗 ${res.failed_ids.length} 件）`, '分類キャンセル')
+        toast.warning(`${msg}（失敗 ${res.failed_ids.length} 枚）`)
       } else {
-        toast.success(msg, '分類をキャンセルしました')
+        toast.success(msg, '元の場所へ戻しました')
       }
       refreshAll()
     },
-    onError: (err) => toast.error(getApiErrorMessage(err), '分類のキャンセルに失敗しました'),
+    onError: (err) => toast.error(getApiErrorMessage(err), '元の場所へ戻せませんでした'),
   })
 
   const cancelFolderMutation = useMutation({
@@ -197,13 +193,13 @@ export function CategoryReviewPage() {
       setPage(1)
       const msg = summarizeCancelResult(res)
       if (res.failed_ids.length > 0) {
-        toast.warning(`${msg}（失敗 ${res.failed_ids.length} 件）`, 'カテゴリー戻し')
+        toast.warning(`${msg}（失敗 ${res.failed_ids.length} 枚）`)
       } else {
-        toast.success(msg, 'カテゴリーを元に戻しました')
+        toast.success(msg, '分類を元に戻しました')
       }
       refreshAll()
     },
-    onError: (err) => toast.error(getApiErrorMessage(err), 'カテゴリーを元に戻せませんでした'),
+    onError: (err) => toast.error(getApiErrorMessage(err), '分類を元に戻せませんでした'),
   })
 
   const moveMutation = useMutation({
@@ -220,13 +216,13 @@ export function CategoryReviewPage() {
       setCheckedIds((prev) => prev.filter((id) => !movedSet.has(id)))
       const label = vars.folder.split(/[\\/]/).pop() || vars.folder
       if (res.failed_ids.length > 0) {
-        toast.warning(`「${label}」へ ${res.moved} 枚移動（失敗 ${res.failed_ids.length} 件）`, '分類変更')
+        toast.warning(`「${label}」へ ${res.moved} 枚を移しました（失敗 ${res.failed_ids.length} 枚）`)
       } else {
-        toast.success(`${res.moved} 枚を「${label}」へ移動しました`, '分類変更')
+        toast.success(`${res.moved} 枚を「${label}」へ移しました`)
       }
       refreshAll()
     },
-    onError: (err) => toast.error(getApiErrorMessage(err), '別カテゴリーへの移動に失敗しました'),
+    onError: (err) => toast.error(getApiErrorMessage(err), '別の分類へ移せませんでした'),
   })
 
   const busy =
@@ -276,9 +272,9 @@ export function CategoryReviewPage() {
   const handleCancelFolder = () => {
     if (!activeFolder) return
     const ok = window.confirm(
-      `「${activeFolder.display_name}」（${activeFolder.file_count.toLocaleString()} 枚）の分類を丸ごとキャンセルします。\n` +
+      `「${activeFolder.display_name}」（${activeFolder.file_count.toLocaleString()} 枚）の写真を全部、元の場所へ戻します。\n` +
         `・移動した写真は元のフォルダへ戻ります\n` +
-        `・ハードリンクはリンク先のみ削除（原本は残ります）\n` +
+        `・リンクは外すだけで、元の写真は残ります\n` +
         `・他のカテゴリーフォルダには影響しません\n\n実行しますか？`,
     )
     if (!ok) return
@@ -325,7 +321,7 @@ export function CategoryReviewPage() {
     <section className="page wide review-page">
       <header className="page-header ai-header-row">
         <div>
-          <h2>分類確認（目視チェック・個別キャンセル）</h2>
+          <h2>分類確認</h2>
           <p className="page-subtitle">
             AI が分けたフォルダを見直し、違う写真だけを元の場所へ戻せます。
           </p>
@@ -462,7 +458,7 @@ export function CategoryReviewPage() {
                       </span>
                       <h3 className="ctrl-section-title">{activeFolder.display_name}</h3>
                       <span className="muted" style={{ fontSize: '0.82rem', fontVariantNumeric: 'tabular-nums' }}>
-                        {totalItems.toLocaleString()} 枚 · {safePage} / {totalPages} ページ
+                        {totalItems.toLocaleString()} 枚
                       </span>
                     </div>
                     <div className="ctrl-section-tools">
@@ -482,7 +478,7 @@ export function CategoryReviewPage() {
                         title="このカテゴリーフォルダ内の写真だけをすべて元の場所へ戻します"
                       >
                         {cancelFolderMutation.isPending ? <Spinner size={14} inline /> : null}
-                        この分類を丸ごと戻す
+                        全部戻す
                       </button>
                     </div>
                   </div>
@@ -491,7 +487,7 @@ export function CategoryReviewPage() {
                     <input
                       type="search"
                       className="input review-search-input"
-                      placeholder="ファイル名・元のフォルダで絞り込み..."
+                      placeholder="ファイル名・元のフォルダで探す"
                       value={search}
                       onChange={(e) => {
                         setSearch(e.target.value)
@@ -500,40 +496,18 @@ export function CategoryReviewPage() {
                       aria-label="分類内の写真を検索"
                     />
                     <div className="review-view-controls">
-                      <ViewControls
-                        mode={view.mode}
-                        size={view.size}
-                        sizeMin={view.sizeMin}
-                        sizeMax={view.sizeMax}
-                        onModeChange={view.setMode}
-                        onSizeChange={view.setSize}
-                      />
-                      <PageSizeSelect
-                        value={pageSizeSetting}
-                        resolved={fitPageSize}
-                        onChange={(sz) => {
-                          setPageSize(sz)
-                          setPage(1)
+                      <ViewMenu
+                        view={view}
+                        pageSize={{
+                          setting: pageSizeSetting,
+                          resolved: fitPageSize,
+                          onChange: (size) => {
+                            setPageSize(size)
+                            setPage(1)
+                          },
                         }}
                       />
-                      <div className="review-pager">
-                        <button
-                          type="button"
-                          className="button secondary"
-                          disabled={safePage <= 1}
-                          onClick={() => setPage((p) => Math.max(1, p - 1))}
-                        >
-                          前へ
-                        </button>
-                        <button
-                          type="button"
-                          className="button secondary"
-                          disabled={safePage >= totalPages}
-                          onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                        >
-                          次へ
-                        </button>
-                      </div>
+                      <Pager page={safePage} totalPages={totalPages} onChange={setPage} />
                     </div>
                   </div>
                 </div>
@@ -541,27 +515,12 @@ export function CategoryReviewPage() {
                 {/* ② 選択写真の一括キャンセル・別分類へ移動 */}
                 <div className="ctrl-action-bar">
                   <div className="ctrl-exec-row">
-                    <div className="ctrl-exec-left">
-                      <button
-                        type="button"
-                        className="button secondary"
-                        disabled={busy || items.length === 0}
-                        onClick={() => setCheckedIds(items.map((it) => it.id))}
-                      >
-                        このページを全選択
-                      </button>
-                      <button
-                        type="button"
-                        className="button ghost"
-                        disabled={busy || validCheckedIds.length === 0}
-                        onClick={() => setCheckedIds([])}
-                      >
-                        選択解除
-                      </button>
-                      {validCheckedIds.length > 0 && (
-                        <span className="status-chip">選択中 {validCheckedIds.length} 枚</span>
-                      )}
-                    </div>
+                    <SelectAllButton
+                      selected={validCheckedIds.length}
+                      onSelectAll={() => setCheckedIds(items.map((it) => it.id))}
+                      onClear={() => setCheckedIds([])}
+                      disabled={busy || items.length === 0}
+                    />
 
                     <div className="review-bulk-actions">
                       {otherFolders.length > 0 && (
@@ -590,19 +549,19 @@ export function CategoryReviewPage() {
                               })
                             }
                           >
-                            別分類へ移動
+                            移す
                           </button>
                         </div>
                       )}
 
                       <button
                         type="button"
-                        className="button btn-fixed-primary"
+                        className="button btn-count"
                         disabled={busy || validCheckedIds.length === 0}
                         onClick={() => cancelFilesMutation.mutate(validCheckedIds)}
                       >
                         {cancelFilesMutation.isPending ? <Spinner size={14} inline /> : null}
-                        選択 {validCheckedIds.length} 枚の分類をキャンセル
+                        {validCheckedIds.length} 枚を戻す
                       </button>
                     </div>
                   </div>
@@ -635,7 +594,7 @@ export function CategoryReviewPage() {
                 {items.map((item) => {
                   const isChecked = validCheckedIds.includes(item.id)
                   const isPreviewing = activeItem?.id === item.id
-                  const origShort = shortFolderLabel(item.original_folder)
+                  const origShort = shortFolder(item.original_folder ?? '')
                   return (
                     <div
                       key={item.id}
@@ -670,23 +629,23 @@ export function CategoryReviewPage() {
                           />
                         </label>
                         {item.is_link && (
-                          <span className="review-link-pill" title="ハードリンク／コピー（キャンセルしても原本は残ります）">
+                          <span className="review-link-pill" title="元の写真とは別に作ったリンクです（外しても元の写真は残ります）">
                             リンク
                           </span>
                         )}
-                        <img src={api.thumbnailUrl(item.id)} alt={item.filename} loading="lazy" />
+                        <Thumb id={item.id} alt={item.filename} compact={view.mode === 'list'} />
                         <button
                           type="button"
                           className="review-quick-undo"
                           disabled={busy}
                           title={
                             item.is_link
-                              ? 'このリンクを解除（原本は残す）'
+                              ? 'リンクを外す（原本は残す）'
                               : item.original_folder
-                                ? `分類をキャンセルして「${item.original_folder}」へ戻す`
-                                : 'この写真の分類をキャンセル（ライブラリ直下へ戻す）'
+                                ? `「${item.original_folder}」へ戻す`
+                                : '対象フォルダの直下へ戻す（元の場所の記録がありません）'
                           }
-                          aria-label={`${item.filename} の分類をキャンセル`}
+                          aria-label={`${item.filename} を元の場所へ戻す`}
                           onClick={(e) => {
                             e.stopPropagation()
                             cancelFilesMutation.mutate([item.id])
@@ -730,13 +689,13 @@ export function CategoryReviewPage() {
             onNext={items.length > 1 ? goNext : undefined}
             canPrev={activeIndex > 0}
             canNext={activeIndex >= 0 && activeIndex < items.length - 1}
-            emptyMessage="左の分類フォルダから写真を選ぶと、ここで拡大確認と 1 クリックの分類キャンセルができます"
+            emptyMessage="写真を押すと、ここに大きく出ます。"
             extraAction={
               activeItem ? (
                 <div className="review-preview-action">
                   <div className="review-origin-box">
                     <span className="kpi-label">
-                      {activeItem.is_link ? 'リンク元（原本）' : 'キャンセル時の戻り先'}
+                      {activeItem.is_link ? 'リンク元（原本）' : '元の場所'}
                     </span>
                     <p
                       className="mono review-origin-path"
@@ -758,8 +717,8 @@ export function CategoryReviewPage() {
                   >
                     {cancelFilesMutation.isPending ? <Spinner size={14} inline /> : null}
                     {activeItem.is_link
-                      ? 'このリンクを解除する（原本は残す）'
-                      : 'この写真の分類をキャンセル（元に戻す）'}
+                      ? 'リンクを外す（原本は残す）'
+                      : '元の場所へ戻す'}
                   </button>
 
                   {otherFolders.length > 0 && !activeItem.is_link && (
@@ -794,7 +753,7 @@ export function CategoryReviewPage() {
                   )}
 
                   <p className="review-kbd-hint">
-                    <kbd>←</kbd> <kbd>→</kbd> 切替 · <kbd>U</kbd> 表示中の写真をキャンセル
+                    <kbd>←</kbd> <kbd>→</kbd> 切替 · <kbd>U</kbd> 元の場所へ戻す
                   </p>
                 </div>
               ) : undefined

@@ -68,7 +68,8 @@ EXPECTED_DB_MEMBERS = {
     '_ai_exclusion_rule', '_discard_old_blur_scores', '_link_dest_keys', 'get_similarity_rows',
     '_locate_moved_file', '_mark_existing_results_as_analyzed', '_move_on_disk',
     '_path_used_by_other', 'ai_exclusion_prefix', 'forget_undone_moves', 'get_scan_snapshot',
-    'includes_ai_folders', 'refresh_changed_files', 'relink_moved_files', 'set_include_ai_folders',
+    'includes_ai_folders', 'refresh_changed_files', 'relink_moved_files', 'restore_from_trash',
+    'set_include_ai_folders',
 }
 
 #: 読み込み時に PIL の画素数上限（200MP 級の写真対策）を緩める処理

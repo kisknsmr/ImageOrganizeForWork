@@ -4,6 +4,7 @@ import { api } from '../../api/client'
 import { type TriageAction, useTriageHistory } from '../../components/triageHistoryStore'
 import { getApiErrorMessage, useToast } from '../../components/useToast'
 import { useDraggableFiles } from '../../hooks/useDraggableFiles'
+import { useTrash } from '../../hooks/useTrash'
 import type { FileItem } from '../../types'
 
 export function useTriage() {
@@ -77,39 +78,17 @@ export function useTriage() {
   const totalCount = stats.data?.total ?? 0
   const triagedCount = stats.data?.triaged ?? 0
 
-  const trashDiscardedMutation = useMutation({
-    mutationFn: (ids: number[]) => api.batchMoveToTrash(ids),
-    onSuccess: async (res) => {
-      const failed = res.failed_ids?.length ?? 0
-      if (failed > 0) {
-        toast.warning(`ゴミ箱へ: ${res.moved} 件 / 失敗: ${failed} 件`, 'Triage')
-      } else {
-        toast.success(`Discard した ${res.moved} 件をゴミ箱へ送りました`, 'Triage')
-      }
-      await discarded.refetch()
-      queryClient.invalidateQueries({ queryKey: ['stats'] })
-    },
-    onError: (error) => {
-      toast.error(getApiErrorMessage(error), 'ゴミ箱移動に失敗しました')
-    },
-  })
+  const trashDiscardedMutation = useTrash()
 
   const trashDiscarded = () => {
     if (!discardedItems.length || trashDiscardedMutation.isPending) return
-    const message =
-      `Discard 判定した ${discardedItems.length} 件をゴミ箱へ移動します。` +
-      (discardedTotal > discardedItems.length
-        ? `\n（全 ${discardedTotal} 件のうち先頭 ${discardedItems.length} 件。残りは再実行してください）`
-        : '') +
-      '\nよろしいですか？'
-    if (!window.confirm(message)) return
     trashDiscardedMutation.mutate(discardedItems.map((item) => item.id))
   }
 
   const triageMutation = useMutation({
     mutationFn: ({ id, action }: { id: number; action: TriageAction | null }) => api.triage(id, action),
     onError: (error) => {
-      toast.error(getApiErrorMessage(error), 'トリアージに失敗しました')
+      toast.error(getApiErrorMessage(error), '判定を保存できませんでした')
     },
   })
 
@@ -118,9 +97,9 @@ export function useTriage() {
     onSuccess: (res, vars) => {
       const folderLabel = vars.folder.split(/[\\/]/).pop() || vars.folder
       if ((res.failed_ids?.length ?? 0) > 0) {
-        toast.warning(`移動失敗: ${res.failed_ids.length} 件`, 'Triage')
+        toast.warning(`${res.failed_ids.length} 枚は移せませんでした`)
       } else {
-        toast.success(`「${folderLabel}」へ移動しました`, 'Triage')
+        toast.success(`「${folderLabel}」へ移しました`)
       }
       if (current) setLastId(current.id)
       queryClient.invalidateQueries({ queryKey: ['stats'] })
@@ -174,7 +153,7 @@ export function useTriage() {
       popHistory()
       setZoomed(false)
       setLastId(Math.max(0, item.id - 1))
-      toast.success(`${item.filename} の判定を取り消しました`, 'Undo')
+      toast.success(`${item.filename} の判定を取り消しました`)
       queryClient.invalidateQueries({ queryKey: ['stats'] })
       queryClient.invalidateQueries({ queryKey: ['files', 'discard'] })
       queryClient.invalidateQueries({ queryKey: ['triageUpcoming'] })
@@ -249,6 +228,8 @@ export function useTriage() {
     upcomingItems,
     folders,
     discardedTotal,
+    /** 1 回で送れる枚数（一覧は 200 枚ずつ読む） */
+    discardedReady: discardedItems.length,
     remainingTotal,
     totalCount,
     triagedCount,

@@ -8,7 +8,7 @@ export const KIND_LABELS: Record<string, string> = {
   analyze: '解析',
   preprocess: '振り分け',
   empty_dirs: '空フォルダ削除',
-  full_hash: '完全ハッシュ計算',
+  full_hash: '中身の見比べ',
   ai_embed: 'AI 特徴解析',
   face_scan: '顔スキャン',
   ai_move: 'フォルダ移動',
@@ -29,7 +29,7 @@ export function getJobActiveLabel(kind?: string): string {
     case 'empty_dirs':
       return '空フォルダ削除中'
     case 'full_hash':
-      return '完全ハッシュ計算中'
+      return '中身を見比べています'
     case 'ai_embed':
       return 'AI 特徴解析中'
     case 'face_scan':
@@ -76,7 +76,8 @@ export function useJobStatus() {
       const label = status.data?.kind ? (KIND_LABELS[status.data.kind] ?? status.data.kind) : 'ジョブ'
       if (status.data?.error) {
         toast.error(status.data.error, `${label}でエラー`)
-      } else {
+      } else if (status.data?.kind !== 'full_hash') {
+        // 中身の見比べは画面が自動で始めたもの。結果は一覧にそのまま出るので知らせない
         toast.success(status.data?.message ?? '完了しました', `${label}完了`)
       }
     }

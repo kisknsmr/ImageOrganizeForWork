@@ -22,6 +22,10 @@
   color: var(--ink-3);
 }
 
+.folder-drop-panel > .input {
+  flex-shrink: 0;
+}
+
 .folder-root {
   color: var(--ink-2);
   white-space: nowrap;

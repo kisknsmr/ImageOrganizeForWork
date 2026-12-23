@@ -5,9 +5,9 @@ import type { TriageAction } from '../../components/triageHistoryStore'
 import type { TriageVM } from './useTriage'
 
 const ACTION_LABEL: Record<TriageAction, string> = {
-  keep: 'KEEP',
-  discard: 'DISCARD',
-  skip: 'SKIP',
+  keep: '残す',
+  discard: '捨てる',
+  skip: 'あとで',
 }
 
 function formatBytes(bytes: number | undefined): string {

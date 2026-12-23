@@ -26,7 +26,7 @@ class FileQueriesMixin(DatabaseBase):
 
     def _row_to_file_dict(self, row: Tuple) -> dict:
         (fid, path, filename, extension, size, mtime, status, hash_value, p_hash,
-         blur_score, full_hash, trashed_at, triage_status) = row
+         blur_score, full_hash, trashed_at, triage_status, trashed_from) = row
         return {
             "id": fid,
             "path": path,
@@ -42,13 +42,14 @@ class FileQueriesMixin(DatabaseBase):
             "quality_score": None,
             "content_type": self._content_type_for_extension(extension),
             "triage_status": triage_status,
+            "trashed_from": trashed_from,
             "is_best_in_group": False,
             "scan_phase": None,
         }
 
     _FILE_COLUMNS = (
         "id, path, filename, extension, size, mtime, status, hash_value, p_hash, "
-        "blur_score, full_hash, trashed_at, triage_status"
+        "blur_score, full_hash, trashed_at, triage_status, trashed_from"
     )
 
     def get_file_by_id(self, fid: int) -> Optional[dict]:

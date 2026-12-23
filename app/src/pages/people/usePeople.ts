@@ -133,7 +133,7 @@ export function usePeople() {
   const undoMutation = useMutation({
     mutationFn: (batchId: string) => api.peopleUndoExportStart(batchId),
     onSuccess: () => {
-      toast.info('人物フォルダ出力の取り消しを開始しました', 'Undo')
+      toast.info('人物フォルダ出力の取り消しを開始しました')
       refetchStatus()
     },
     onError: (err) => toast.error(getApiErrorMessage(err), '取り消しを開始できませんでした'),

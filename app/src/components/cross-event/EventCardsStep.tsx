@@ -1,6 +1,6 @@
-import { api } from '../../api/client'
 import type { PreviewTarget } from '../../types'
 import { usePhotoPreview } from '../photoPreviewStore'
+import { Thumb } from '../Thumb'
 import { QueryState } from '../QueryState'
 import type { CrossEventVM } from './useCrossEvent'
 
@@ -199,7 +199,7 @@ export function EventCardsStep({ vm }: { vm: CrossEventVM }) {
                                   })
                                 }
                               >
-                                <img src={api.thumbnailUrl(item.id)} alt={item.filename} loading="lazy" />
+                                <Thumb id={item.id} alt={item.filename} compact />
                                 {item.taken_at && <span className="ai-mini-score">{item.taken_at}</span>}
                               </button>
                             ))}
@@ -264,11 +264,7 @@ export function EventCardsStep({ vm }: { vm: CrossEventVM }) {
                                           })
                                         }
                                       >
-                                        <img
-                                          src={api.thumbnailUrl(item.id)}
-                                          alt={item.filename}
-                                          loading="lazy"
-                                        />
+                                        <Thumb id={item.id} alt={item.filename} compact />
                                         <span className="cross-comp-tag">{item.source}</span>
                                         {isExcl && <span className="cross-comp-excl">除外</span>}
                                       </button>

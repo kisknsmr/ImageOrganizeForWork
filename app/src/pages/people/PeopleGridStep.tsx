@@ -1,12 +1,18 @@
+import { useState } from 'react'
 import { api } from '../../api/client'
 import { usePhotoPreview } from '../../components/photoPreviewStore'
 import { QueryState } from '../../components/QueryState'
 import { Spinner } from '../../components/Spinner'
+import { Thumb } from '../../components/Thumb'
 import type { PreviewTarget } from '../../types'
 import type { PeopleVM } from './usePeople'
 
+/** 一度に出す人数。数百人をまとめて出すと、画面が出るまで数秒かかる */
+const PEOPLE_STEP = 60
+
 export function PeopleGridStep({ vm }: { vm: PeopleVM }) {
   const { activeItem, openPreview } = usePhotoPreview()
+  const [shownCount, setShownCount] = useState(PEOPLE_STEP)
   const {
     minFaces,
     selectedIds,
@@ -87,7 +93,7 @@ export function PeopleGridStep({ vm }: { vm: PeopleVM }) {
 
           {people.length > 0 && (
             <div className="ai-category-grid">
-              {people.map((person) => {
+              {people.slice(0, shownCount).map((person) => {
                 const checked = selectedIds[person.id] === true
                 const isExportingThis =
                   (isPeopleExporting || exportMutation.isPending) &&
@@ -222,7 +228,7 @@ export function PeopleGridStep({ vm }: { vm: PeopleVM }) {
                                 })
                               }
                             >
-                              <img src={api.thumbnailUrl(item.id)} alt={item.filename} loading="lazy" />
+                              <Thumb id={item.id} alt={item.filename} compact />
                             </button>
                           ))}
                           {remain > 0 && (
@@ -238,6 +244,15 @@ export function PeopleGridStep({ vm }: { vm: PeopleVM }) {
                 )
               })}
             </div>
+          )}
+          {people.length > shownCount && (
+            <button
+              type="button"
+              className="button secondary show-more"
+              onClick={() => setShownCount((n) => n + PEOPLE_STEP)}
+            >
+              もっと見る（あと {(people.length - shownCount).toLocaleString()} 人）
+            </button>
           )}
         </>
       )}

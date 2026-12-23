@@ -131,7 +131,7 @@ export function useCrossEvent({ jobData, jobRunning, jobKindLabel, refetchStatus
   const undoMutation = useMutation({
     mutationFn: (batchId: string) => api.aiUndoMoveBatchStart(batchId),
     onSuccess: () => {
-      toast.info('元の状態へ戻す処理を開始しました', 'Undo')
+      toast.info('元の状態へ戻す処理を開始しました')
       refetchStatus()
     },
     onError: (err) => toast.error(getApiErrorMessage(err), '元に戻せませんでした'),

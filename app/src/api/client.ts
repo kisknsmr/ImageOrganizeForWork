@@ -127,6 +127,12 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ file_ids: fileIds }),
     }),
+  /** ゴミ箱の写真を、捨てる前の場所へ戻す */
+  batchRestore: (fileIds: number[]) =>
+    request<{ ok: boolean; restored: number; failed_ids: number[] }>('/api/files/batch-restore', {
+      method: 'POST',
+      body: JSON.stringify({ file_ids: fileIds }),
+    }),
   deleteFileRecord: (id: number) => request(`/api/files/${id}`, { method: 'DELETE' }),
   permanentDeleteCheck: (id: number) =>
     request<{ allowed: boolean; blocked_reason: string | null }>(`/api/files/${id}/permanent-delete-check`),
@@ -164,8 +170,7 @@ export const api = {
   settings: () => request<AppSettings>('/api/settings'),
   updateSettings: (payload: { trash_folder?: string; include_ai_folders?: boolean }) =>
     request<AppSettings>('/api/settings', { method: 'POST', body: JSON.stringify(payload) }),
-  duplicates: (useFullHash = false) =>
-    request<DuplicatesResponse>(`/api/duplicates?use_full_hash=${useFullHash ? 'true' : 'false'}`),
+  duplicates: () => request<DuplicatesResponse>('/api/duplicates'),
   duplicatesFullHashStart: () =>
     request<{ started: boolean; pending: number; message?: string; job: ScanJob }>(
       '/api/duplicates/full-hash/start',

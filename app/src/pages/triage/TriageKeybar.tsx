@@ -13,8 +13,8 @@ export function TriageKeybar({ vm }: { vm: TriageVM }) {
             disabled={busy}
           >
             <span className="key-cap">A</span>
-            <span>DISCARD</span>
-            <small>捨てる候補 · ← キー</small>
+            <span>捨てる</span>
+            <small>← キーでも</small>
           </button>
           <button
             type="button"
@@ -23,8 +23,8 @@ export function TriageKeybar({ vm }: { vm: TriageVM }) {
             disabled={busy}
           >
             <span className="key-cap">S</span>
-            <span>SKIP</span>
-            <small>あとで · ↓ キー</small>
+            <span>あとで</span>
+            <small>↓ キーでも</small>
           </button>
           <button
             type="button"
@@ -33,8 +33,8 @@ export function TriageKeybar({ vm }: { vm: TriageVM }) {
             disabled={busy}
           >
             <span className="key-cap">D</span>
-            <span>KEEP</span>
-            <small>残す · → キー</small>
+            <span>残す</span>
+            <small>→ キーでも</small>
           </button>
         </div>
       )}

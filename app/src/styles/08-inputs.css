@@ -68,6 +68,25 @@ input[type='radio'] {
   cursor: pointer;
 }
 
+.toolbar-group > .toolbar-select {
+  flex: 0 1 200px;
+  min-width: 140px;
+}
+
+/* 操作欄に並べる、文字つきの小さい入力欄 */
+.field-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.field-inline .input {
+  width: 72px;
+}
+
 .label {
   font-size: 0.82rem;
   font-weight: 600;

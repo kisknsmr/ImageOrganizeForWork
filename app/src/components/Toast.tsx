@@ -7,9 +7,10 @@ import {
   type ToastVariant,
 } from './toastContext'
 
-type ToastItem = Required<Omit<ToastInput, 'title'>> & {
+type ToastItem = Required<Omit<ToastInput, 'title' | 'action'>> & {
   id: number
   title?: string
+  action?: ToastInput['action']
   leaving: boolean
 }
 
@@ -53,6 +54,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         message: toast.message,
         variant: toast.variant ?? 'info',
         duration: toast.duration ?? DEFAULT_DURATION,
+        action: toast.action,
         leaving: false,
       }
       setToasts((prev) => [...prev, item])
@@ -86,7 +88,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="toast-region" role="region" aria-live="polite" aria-label="Notifications">
+      <div className="toast-region" role="region" aria-live="polite" aria-label="お知らせ">
         {toasts.map((toast) => (
           <div
             key={toast.id}
@@ -100,6 +102,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               {toast.title && <p className="toast-title">{toast.title}</p>}
               <p className="toast-message">{toast.message}</p>
             </div>
+            {toast.action && (
+              <button
+                type="button"
+                className="wb-btn toast-action"
+                onClick={() => {
+                  toast.action?.onClick()
+                  dismiss(toast.id)
+                }}
+              >
+                {toast.action.label}
+              </button>
+            )}
             <button
               type="button"
               className="toast-close"

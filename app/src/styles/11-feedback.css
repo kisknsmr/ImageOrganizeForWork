@@ -108,6 +108,11 @@ progress:not([value]) {
   animation: ps-toast-in var(--md-duration-medium) var(--md-ease-emphasized) both;
 }
 
+/* 「元に戻す」などのボタンが付く通知 */
+.toast:has(.toast-action) {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+}
+
 .toast.leaving {
   animation: ps-toast-out var(--md-duration-short) var(--md-ease-standard) forwards;
 }

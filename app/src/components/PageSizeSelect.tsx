@@ -13,7 +13,7 @@ type PageSizeSelectProps = {
 export function PageSizeSelect({ value, resolved, onChange, disabled }: PageSizeSelectProps) {
   return (
     <label className="page-size-select" title="1ページに表示する枚数">
-      <span className="page-size-label">表示</span>
+      <span className="page-size-label">1 ページ</span>
       <select
         className="input"
         value={String(value)}

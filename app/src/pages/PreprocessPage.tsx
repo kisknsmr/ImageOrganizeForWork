@@ -7,6 +7,7 @@ import { QueryState } from '../components/QueryState'
 import { Spinner } from '../components/Spinner'
 import { useJobStatus } from '../components/useJobStatus'
 import { getApiErrorMessage, useToast } from '../components/useToast'
+import { useEmptyFolders } from '../hooks/useCleanupQueries'
 import { isEmptyDirsResult, isPreprocessResult, type PreprocessMode } from '../types'
 import { cleanFolderPath } from '../utils/folderDialog'
 
@@ -48,11 +49,7 @@ export function PreprocessPage() {
     return () => clearTimeout(timer)
   }, [rootPath])
 
-  const emptyDirs = useQuery({
-    queryKey: ['emptyDirsCheck', countedPath],
-    queryFn: () => api.emptyDirsCheck(countedPath),
-    enabled: !!countedPath && !jobRunning,
-  })
+  const emptyDirs = useEmptyFolders(countedPath, !jobRunning)
 
   const wasRunning = useRef(false)
   const refetchEmptyDirs = emptyDirs.refetch

@@ -135,7 +135,7 @@ export function useAiOrganize() {
   const undoBatch = useMutation({
     mutationFn: (batchId: string) => api.aiUndoMoveBatchStart(batchId),
     onSuccess: () => {
-      toast.info('元のフォルダへ戻す処理を開始しました', 'Undo')
+      toast.info('元のフォルダへ戻す処理を開始しました')
       refetchStatus()
     },
     onError: (err) => toast.error(getApiErrorMessage(err), '元に戻す処理の開始に失敗しました'),

@@ -19,32 +19,25 @@ export type TinyResponse = TruncationInfo & {
   items: FileItem[]
 }
 
-export type SimilarGroup = {
+/** 似た写真・同じ写真の 1 組。best_id は「残す」のおすすめ */
+export type PhotoGroup = {
   id: string
   count: number
   best_id: number | null
   items: FileItem[]
+  /** 重複だけ: ファイルの最後まで比べて、同じだと確かめたか */
+  verified?: boolean
 }
 
 export type SimilarResponse = TruncationInfo & {
   distance: number
-  groups: SimilarGroup[]
+  groups: PhotoGroup[]
   /** 実際に比較した件数 */
   scanned: number
 }
 
-export type DuplicateGroup = {
-  /** ハッシュとサイズの組。同一ハッシュでもサイズ違いは別グループ */
-  key: string
-  hash: string
-  size: number
-  count: number
-  items: FileItem[]
-}
-
 export type DuplicatesResponse = {
-  groups: DuplicateGroup[]
-  use_full_hash: boolean
-  /** 完全ハッシュが未計算の重複候補ファイル数 */
+  groups: PhotoGroup[]
+  /** まだ最後まで比べていない写真の数 */
   pending_full_hash: number
 }

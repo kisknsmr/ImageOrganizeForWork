@@ -1,4 +1,4 @@
-import { api } from '../../api/client'
+import { Thumb } from '../../components/Thumb'
 import type { TriageVM } from './useTriage'
 
 export function TriageFilmstrip({ vm }: { vm: TriageVM }) {
@@ -24,8 +24,8 @@ export function TriageFilmstrip({ vm }: { vm: TriageVM }) {
                     setLastId(Math.max(0, item.id - 1))
                   }}
                 >
-                  <img src={api.thumbnailUrl(item.id)} alt={item.filename} loading="lazy" />
-                  {idx === 0 && <span className="next-tag">NEXT</span>}
+                  <Thumb id={item.id} alt={item.filename} compact />
+                  {idx === 0 && <span className="next-tag">次</span>}
                   <span className="frame-no">#{String(idx + 1).padStart(2, '0')}</span>
                 </button>
               ))}

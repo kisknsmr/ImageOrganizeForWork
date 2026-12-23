@@ -1,22 +1,28 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api } from '../api/client'
+import { Pager } from '../components/Pager'
 import { PaneResizer } from '../components/PaneResizer'
+import { PhotoGrid } from '../components/PhotoGrid'
 import { PreviewPane } from '../components/PreviewPane'
-import { PageSizeSelect } from '../components/PageSizeSelect'
 import { QueryState } from '../components/QueryState'
 import { ResizableLayout } from '../components/ResizableLayout'
+import { SelectAllButton } from '../components/SelectAllButton'
 import { Spinner } from '../components/Spinner'
-import { ViewControls } from '../components/ViewControls'
+import { ViewMenu } from '../components/ViewMenu'
 import { getApiErrorMessage, useToast } from '../components/useToast'
 import { useFitPageSize } from '../hooks/useFitPageSize'
+import { useMoveToFolder } from '../hooks/useMoveToFolder'
 import { usePageSize } from '../hooks/usePageSize'
 import { useResizablePane } from '../hooks/useResizablePane'
 import { useViewMode } from '../hooks/useViewMode'
 import type { FileItem } from '../types'
+import { parentFolder, shortFolder } from '../utils/format'
+import { refreshPhotoQueries } from '../utils/photoQueries'
 
 export function TrashPage() {
   const toast = useToast()
+  const queryClient = useQueryClient()
   const view = useViewMode('trash')
   const pane = useResizablePane('trash')
   const fitPageSize = useFitPageSize(view.mode, view.size, pane.width ?? 320)
@@ -27,7 +33,7 @@ export function TrashPage() {
   const [page, setPage] = useState(1)
 
   const trash = useQuery({
-    queryKey: ['trash-items', page],
+    queryKey: ['trash-items', page, pageSize],
     queryFn: () =>
       api.files(
         new URLSearchParams({
@@ -40,198 +46,180 @@ export function TrashPage() {
     placeholderData: (prev) => prev,
   })
 
+  const items = trash.data?.items ?? []
   const total = trash.data?.total ?? 0
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
-  const items = trash.data?.items ?? []
-  const rangeStart = total === 0 ? 0 : (page - 1) * pageSize + 1
-  const rangeEnd = (page - 1) * pageSize + items.length
+  // 戻す・消すで枚数が減り、いまのページが無くなったら最後のページへ戻す
+  if (trash.isSuccess && !trash.isPlaceholderData && page > totalPages) setPage(totalPages)
 
-  /** 削除・復元で件数が減って現在ページが範囲外になったら押し戻す */
-  const refetchAndClampPage = async () => {
-    const { data } = await trash.refetch()
-    const newTotalPages = Math.max(1, Math.ceil((data?.total ?? 0) / pageSize))
-    setPage((p) => Math.min(p, newTotalPages))
-  }
-  const folders = useQuery({ queryKey: ['folders'], queryFn: api.folders })
+  // 元の場所を覚えるようになる前に捨てた写真は、戻す先を選んでもらう
+  const unknownIds = items
+    .filter((item) => selectedIds.includes(item.id) && !item.trashed_from)
+    .map((item) => item.id)
+  const folders = useQuery({
+    queryKey: ['folders'],
+    queryFn: api.folders,
+    enabled: unknownIds.length > 0,
+  })
 
+  const clearSelection = () => setSelectedIds([])
   const toggle = (id: number) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
   }
+  const goTo = (next: number) => {
+    setPage(next)
+    clearSelection()
+  }
 
-  const restoreMutation = useMutation({
-    mutationFn: ({ ids, folder }: { ids: number[]; folder: string }) => api.batchMoveFile(ids, folder),
-    onSuccess: async (res) => {
-      const failed = res.failed_ids?.length ?? 0
-      if (failed > 0) {
-        toast.warning(`復元: ${res.moved} 件 / 失敗: ${failed} 件`, 'Trash')
+  const restore = useMutation({
+    mutationFn: (ids: number[]) => api.batchRestore(ids),
+    onSuccess: (res) => {
+      if (res.failed_ids.length > 0) {
+        toast.warning(
+          `${res.restored} 枚を戻しました。${res.failed_ids.length} 枚は戻せなかったので、選んだまま残しています`,
+        )
       } else {
-        toast.success(`${res.moved} 件を復元しました`, 'Trash')
+        toast.success(`${res.restored} 枚を元の場所へ戻しました`)
       }
-      setSelectedIds([])
-      await refetchAndClampPage()
+      setSelectedIds(res.failed_ids)
+      refreshPhotoQueries(queryClient)
     },
-    onError: (error) => {
-      toast.error(getApiErrorMessage(error), '復元に失敗しました')
-    },
+    onError: (error) => toast.error(getApiErrorMessage(error), '元の場所へ戻せませんでした'),
   })
+  const moveTo = useMoveToFolder(clearSelection)
 
-  const removeFromDbMutation = useMutation({
+  const removeFromList = useMutation({
     mutationFn: async (ids: number[]) => {
-      let ok = 0
-      const failures: number[] = []
+      let removed = 0
       for (const id of ids) {
         try {
           await api.deleteFileRecord(id)
-          ok += 1
+          removed += 1
         } catch {
-          failures.push(id)
+          // 外せなかった分は、下で枚数を伝える
         }
       }
-      return { ok, failures }
+      return { removed, failed: ids.length - removed }
     },
-    onSuccess: async ({ ok, failures }) => {
-      if (failures.length > 0) {
-        toast.warning(`一覧から外した: ${ok} 件 / 失敗: ${failures.length} 件`, 'Trash')
-      } else {
-        toast.success(`${ok} 件を一覧から外しました（ファイルはゴミ箱フォルダに残っています）`, 'Trash')
-      }
-      setSelectedIds([])
-      await refetchAndClampPage()
+    onSuccess: ({ removed, failed }) => {
+      if (failed > 0) toast.warning(`${removed} 枚を一覧から外しました。${failed} 枚は外せませんでした`)
+      else toast.success(`${removed} 枚を一覧から外しました（ファイルはゴミ箱フォルダに残っています）`)
+      clearSelection()
+      refreshPhotoQueries(queryClient)
     },
-    onError: (error) => {
-      toast.error(getApiErrorMessage(error), '一覧から外せませんでした')
-    },
+    onError: (error) => toast.error(getApiErrorMessage(error), '一覧から外せませんでした'),
   })
 
-  const permanentDeleteMutation = useMutation({
+  const permanentDelete = useMutation({
     mutationFn: async (ids: number[]) => {
       let deleted = 0
       const blocked: string[] = []
       for (const id of ids) {
         const check = await api.permanentDeleteCheck(id)
         if (!check.allowed) {
-          blocked.push(check.blocked_reason ?? `id=${id}`)
+          blocked.push(check.blocked_reason ?? '理由は分かりません')
           continue
         }
         try {
           await api.permanentDelete(id)
           deleted += 1
-        } catch {
-          blocked.push(`id=${id} は削除失敗`)
+        } catch (error) {
+          blocked.push(getApiErrorMessage(error))
         }
       }
       return { deleted, blocked }
     },
-    onSuccess: async ({ deleted, blocked }) => {
+    onSuccess: ({ deleted, blocked }) => {
       if (blocked.length > 0) {
-        toast.warning(
-          `完全削除: ${deleted} 件 / 保留・失敗: ${blocked.length} 件 (${blocked[0]})`,
-          'Trash',
-        )
+        toast.warning(`${deleted} 枚を完全に消しました。${blocked.length} 枚は消していません（${blocked[0]}）`)
       } else {
-        toast.success(`${deleted} 件を完全削除しました`, 'Trash')
+        toast.success(`${deleted} 枚を完全に消しました`)
       }
-      setSelectedIds([])
-      await refetchAndClampPage()
+      clearSelection()
+      refreshPhotoQueries(queryClient)
     },
-    onError: (error) => {
-      toast.error(getApiErrorMessage(error), '完全削除に失敗しました')
-    },
+    onError: (error) => toast.error(getApiErrorMessage(error), '完全に消せませんでした'),
   })
 
-  const restoreSelected = () => {
-    if (!selectedIds.length || !destinationFolder) return
-    restoreMutation.mutate({ ids: selectedIds, folder: destinationFolder })
-  }
-
-  const removeFromDbSelected = () => {
-    if (!selectedIds.length) return
-    removeFromDbMutation.mutate(selectedIds)
-  }
-
-  const permanentDeleteSelected = () => {
-    if (!selectedIds.length) return
-    if (!window.confirm(`${selectedIds.length} 件を完全削除しますか？この操作は元に戻せません。`)) return
-    permanentDeleteMutation.mutate(selectedIds)
+  const deleteSelected = () => {
+    if (window.confirm(`${selectedIds.length} 枚を完全に消しますか？この操作は元に戻せません。`)) {
+      permanentDelete.mutate(selectedIds)
+    }
   }
 
   const busy =
-    restoreMutation.isPending || removeFromDbMutation.isPending || permanentDeleteMutation.isPending
+    restore.isPending || moveTo.isPending || removeFromList.isPending || permanentDelete.isPending
+  const cannotAct = busy || selectedIds.length === 0
 
   return (
     <section className="page wide">
       <header className="page-header">
         <h2>ゴミ箱</h2>
-        <p className="page-subtitle">捨てた写真を元に戻したり、完全に削除したりできます。</p>
+        <p className="page-subtitle">捨てた写真を元の場所へ戻したり、完全に消したりできます。</p>
       </header>
-      {/* ツールバーと操作カードはスクロールしても常に見えるようにする */}
-      <div className="page-sticky">
-        <div className="toolbar">
-          <div className="toolbar-group">
-            <span className="status-chip">
-              <span className="status-dot" />
-              {rangeStart}-{rangeEnd} / {total}
-            </span>
-            <span className="muted">{page} / {totalPages} ページ</span>
-            <span className="muted">選択 {selectedIds.length} 件</span>
-          </div>
-          <div className="toolbar-group">
-            <ViewControls
-              mode={view.mode}
-              size={view.size}
-              sizeMin={view.sizeMin}
-              sizeMax={view.sizeMax}
-              onModeChange={view.setMode}
-              onSizeChange={view.setSize}
-            />
-            <PageSizeSelect
-              value={pageSizeSetting}
-              resolved={fitPageSize}
-              onChange={(size) => {
-                setPageSize(size)
-                setPage(1)
-              }}
-              disabled={busy}
-            />
-            <button
-              className="button secondary"
-              disabled={busy || page <= 1}
-              onClick={() => {
-                setPage((p) => Math.max(1, p - 1))
-                setSelectedIds([])
-              }}
-            >
-              前へ
-            </button>
-            <button
-              className="button secondary"
-              disabled={busy || page >= totalPages}
-              onClick={() => {
-                setPage((p) => Math.min(totalPages, p + 1))
-                setSelectedIds([])
-              }}
-            >
-              次へ
-            </button>
-          </div>
-        </div>
-        <article className="card">
-          <QueryState
-            isLoading={trash.isPending || folders.isPending}
-            isError={trash.isError || folders.isError}
-            error={trash.error ?? folders.error}
-            isEmpty={false}
-            loadingMessage="ゴミ箱データを読み込み中..."
+      <div className="toolbar">
+        <div className="toolbar-group">
+          <span className="status-chip">
+            <span className="status-dot" />
+            {total.toLocaleString()} 枚
+          </span>
+          <SelectAllButton
+            selected={selectedIds.length}
+            onSelectAll={() => setSelectedIds(items.map((item) => item.id))}
+            onClear={clearSelection}
+            disabled={busy || !items.length}
           />
-          <p>ゴミ箱件数: {total} 件（このページに {items.length} 件を表示）</p>
+          <button
+            type="button"
+            className="button btn-count"
+            disabled={cannotAct}
+            onClick={() => restore.mutate(selectedIds)}
+          >
+            {restore.isPending ? <Spinner size={14} inline /> : null}
+            {selectedIds.length} 枚を元の場所へ戻す
+          </button>
+          <button
+            type="button"
+            className="button secondary"
+            disabled={cannotAct}
+            onClick={() => removeFromList.mutate(selectedIds)}
+            title="アプリの一覧から外すだけです。ファイル本体はゴミ箱フォルダに残ります"
+          >
+            {removeFromList.isPending ? <Spinner size={14} inline /> : null}
+            一覧から外す
+          </button>
+          <button type="button" className="button danger" disabled={cannotAct} onClick={deleteSelected}>
+            {permanentDelete.isPending ? <Spinner size={14} inline /> : null}
+            完全に消す
+          </button>
+        </div>
+        <div className="toolbar-group">
+          <ViewMenu
+            view={view}
+            pageSize={{
+              setting: pageSizeSetting,
+              resolved: fitPageSize,
+              onChange: (size) => {
+                setPageSize(size)
+                goTo(1)
+              },
+            }}
+          />
+          <Pager page={page} totalPages={totalPages} onChange={goTo} disabled={busy} />
+        </div>
+      </div>
+      {unknownIds.length > 0 && (
+        <article className="card">
           <div className="row">
+            <p className="muted">選んだうち {unknownIds.length} 枚は、元の場所の記録がありません。戻す先を選んでください。</p>
             <select
               className="input"
               value={destinationFolder}
               onChange={(e) => setDestinationFolder(e.target.value)}
               disabled={busy}
+              aria-label="戻す先のフォルダ"
             >
-              <option value="">復元先フォルダを選択</option>
+              <option value="">戻す先を選ぶ</option>
               {(folders.data?.folders ?? []).map((folder) => (
                 <option key={folder} value={folder}>
                   {folder}
@@ -239,66 +227,53 @@ export function TrashPage() {
               ))}
             </select>
             <button
+              type="button"
               className="button"
-              disabled={busy || !selectedIds.length || !destinationFolder}
-              onClick={restoreSelected}
+              disabled={busy || !destinationFolder}
+              onClick={() => moveTo.mutate({ ids: unknownIds, folder: destinationFolder })}
             >
-              {restoreMutation.isPending ? <Spinner size={14} inline /> : null}
-              復元 ({selectedIds.length})
-            </button>
-            <button
-              className="button secondary"
-              disabled={busy || !selectedIds.length}
-              onClick={removeFromDbSelected}
-              title="アプリの一覧から外すだけです。ファイル本体はゴミ箱フォルダに残ります"
-            >
-              {removeFromDbMutation.isPending ? <Spinner size={14} inline /> : null}
-              一覧から外す
-            </button>
-            <button
-              className="button danger"
-              disabled={busy || !selectedIds.length}
-              onClick={permanentDeleteSelected}
-            >
-              {permanentDeleteMutation.isPending ? <Spinner size={14} inline /> : null}
-              完全削除
+              {moveTo.isPending ? <Spinner size={14} inline /> : null}
+              {unknownIds.length} 枚をここへ戻す
             </button>
           </div>
         </article>
-      </div>
-      <ResizableLayout className="gallery-layout" pane={pane}>
-        <div
-          className={view.mode === 'grid' ? 'thumb-grid' : 'thumb-list'}
-          style={view.mode === 'grid' ? ({ ['--thumb-size' as string]: `${view.size}px` } as React.CSSProperties) : undefined}
-        >
-          {!trash.isPending &&
-            !trash.isError &&
-            items.map((item) => (
-              <label
-                key={item.id}
-                className="thumb-item checkbox-card"
-                onClick={() => setPreviewItem(item)}
-              >
-                <input
-                  type="checkbox"
-                  checked={selectedIds.includes(item.id)}
-                  onChange={() => toggle(item.id)}
-                  disabled={busy}
-                />
-                <img src={api.thumbnailUrl(item.id)} alt={item.filename} loading="lazy" />
-                <span>{item.filename}</span>
-                <p className="thumb-meta">{item.content_type ?? item.extension}</p>
-              </label>
-            ))}
-        </div>
-        <PaneResizer
-          onPointerDown={pane.onPointerDown}
-          onKeyDown={pane.onKeyDown}
-          onReset={pane.reset}
-          isResizing={pane.isResizing}
-        />
-        <PreviewPane item={previewItem} emptyMessage="サムネイルをクリックすると、ここに拡大表示と情報が出ます。" />
-      </ResizableLayout>
+      )}
+      <QueryState
+        isLoading={trash.isPending}
+        isError={trash.isError}
+        error={trash.error}
+        isEmpty={trash.isSuccess && total === 0}
+        loadingMessage="ゴミ箱を読み込み中..."
+        emptyMessage="ゴミ箱は空です。"
+      />
+      {items.length > 0 && (
+        <ResizableLayout className="gallery-layout" pane={pane}>
+          <PhotoGrid
+            items={items}
+            view={view}
+            selectedIds={selectedIds}
+            onToggle={toggle}
+            onPreview={setPreviewItem}
+            meta={(item) =>
+              item.trashed_from ? (
+                <span title={`元の場所: ${item.trashed_from}`}>
+                  元: {shortFolder(parentFolder(item.trashed_from))}
+                </span>
+              ) : (
+                '元の場所の記録なし'
+              )
+            }
+            disabled={busy}
+          />
+          <PaneResizer
+            onPointerDown={pane.onPointerDown}
+            onKeyDown={pane.onKeyDown}
+            onReset={pane.reset}
+            isResizing={pane.isResizing}
+          />
+          <PreviewPane item={previewItem} emptyMessage="写真を押すと、ここに大きく出ます。" />
+        </ResizableLayout>
+      )}
     </section>
   )
 }

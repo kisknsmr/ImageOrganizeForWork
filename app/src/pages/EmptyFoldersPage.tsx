@@ -3,6 +3,7 @@ import { api } from '../api/client'
 import { QueryState } from '../components/QueryState'
 import { Spinner } from '../components/Spinner'
 import { getApiErrorMessage, useToast } from '../components/useToast'
+import { useEmptyFolders } from '../hooks/useCleanupQueries'
 import { isEmptyDirsResult } from '../types'
 
 /** 中に何も入っていないフォルダを一覧で確かめてから、まとめて削除する画面。 */
@@ -11,11 +12,7 @@ export function EmptyFoldersPage() {
   const queryClient = useQueryClient()
   const stats = useQuery({ queryKey: ['stats'], queryFn: api.stats, staleTime: 5000 })
   const rootPath = stats.data?.root_path ?? ''
-  const check = useQuery({
-    queryKey: ['emptyDirsCheck', rootPath],
-    queryFn: () => api.emptyDirsCheck(rootPath),
-    enabled: rootPath !== '',
-  })
+  const check = useEmptyFolders(rootPath)
   const job = useQuery({
     queryKey: ['scanStatus'],
     queryFn: api.scanStatus,
@@ -106,7 +103,7 @@ export function EmptyFoldersPage() {
         isError={stats.isError || check.isError}
         error={stats.error ?? check.error}
         isEmpty={total === 0}
-        loadingMessage="空フォルダを探しています..."
+        loadingMessage="空フォルダを探しています。外付けドライブでは、最初だけ十数秒かかることがあります..."
         emptyMessage={rootPath ? '空フォルダはありません。' : '対象フォルダが未設定です。ホームで選んでください。'}
       />
 

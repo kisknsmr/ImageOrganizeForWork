@@ -1,40 +1,12 @@
-import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { api } from '../api/client'
 import { AnalysisNotice } from '../components/AnalysisNotice'
 import { QueryState } from '../components/QueryState'
+import { useCleanupSummary } from '../hooks/useCleanupQueries'
 
 export function CleanupPage() {
-  // しきい値はサーバーの既定値に追従させる（各詳細ページと同じ値で数えるため）
-  const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings })
-  const blurThreshold = settings.data?.defaults.blur_threshold ?? 50
-  const similarDistance = settings.data?.defaults.similarity_threshold ?? 5
+  const { settings, duplicates, duplicatesNote, blurry, similar, emptyFolders } = useCleanupSummary()
 
-  // queryKey は各詳細ページと揃える。別キーにすると同じ解析を二重に走らせてしまう
-  const blurry = useQuery({
-    queryKey: ['blurry', blurThreshold],
-    queryFn: () => api.blurry(blurThreshold),
-    enabled: settings.isSuccess,
-  })
-  const duplicates = useQuery({
-    queryKey: ['duplicates', false],
-    queryFn: () => api.duplicates(false),
-  })
-
-  // 類似は全写真を比べ、空フォルダは全フォルダを見て回るので時間がかかる。待たずに、ほかの結果を先に出す
-  const similar = useQuery({
-    queryKey: ['similar', similarDistance],
-    queryFn: () => api.similar(similarDistance),
-    enabled: settings.isSuccess,
-    refetchOnWindowFocus: false,
-  })
-  const rootPath = settings.data?.root_path ?? ''
-  const emptyDirs = useQuery({
-    queryKey: ['emptyDirsCheck', rootPath],
-    queryFn: () => api.emptyDirsCheck(rootPath),
-    enabled: rootPath !== '',
-  })
-
+  // 類似と空フォルダは時間がかかるので待たずに、ほかの結果を先に出す
   const isLoading = settings.isPending || blurry.isPending || duplicates.isPending
   const isError = settings.isError || blurry.isError || duplicates.isError || similar.isError
 
@@ -43,35 +15,35 @@ export function CleanupPage() {
       to: '/duplicates',
       title: '重複ファイル',
       value: duplicates.data?.groups.length ?? 0,
-      unit: 'グループ',
-      note: '中身がまったく同じファイル',
+      unit: '組',
+      note: duplicatesNote,
     },
     {
       to: '/blurry',
       title: 'ピンボケ候補',
       value: blurry.data?.available ?? 0,
-      unit: '件',
+      unit: '枚',
       note: 'ぼやけている可能性がある写真',
     },
     {
       to: '/similar',
       title: '類似写真',
       value: similar.data?.groups.length ?? null,
-      unit: similar.data ? 'グループ' : '数えています',
+      unit: similar.data ? '組' : '数えています',
       note: '見た目がよく似た写真（連写など）',
     },
     {
       to: '/tiny',
       title: '低容量ファイル',
       value: null,
-      unit: 'しきい値指定',
+      unit: '大きさを決めて探す',
       note: 'サイズがとても小さいファイル',
     },
     {
       to: '/empty-folders',
       title: '空フォルダ',
-      value: emptyDirs.data?.total ?? null,
-      unit: emptyDirs.data ? '個' : '一覧を見る',
+      value: emptyFolders.data?.total ?? null,
+      unit: emptyFolders.data ? '個' : '数えています',
       note: '中に何も入っていないフォルダ',
     },
   ]

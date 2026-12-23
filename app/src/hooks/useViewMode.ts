@@ -11,29 +11,29 @@ type Stored = {
   size: number
 }
 
-function clampSize(value: number): number {
-  if (Number.isNaN(value)) return SIZE_DEFAULT
+function clampSize(value: number, fallback = SIZE_DEFAULT): number {
+  if (Number.isNaN(value)) return fallback
   return Math.max(SIZE_MIN, Math.min(SIZE_MAX, Math.round(value)))
 }
 
-function load(key: string): Stored {
-  if (typeof window === 'undefined') return { mode: 'grid', size: SIZE_DEFAULT }
+function load(key: string, defaultSize: number): Stored {
+  if (typeof window === 'undefined') return { mode: 'grid', size: defaultSize }
   try {
     const raw = window.localStorage.getItem(key)
-    if (!raw) return { mode: 'grid', size: SIZE_DEFAULT }
+    if (!raw) return { mode: 'grid', size: defaultSize }
     const parsed = JSON.parse(raw) as Partial<Stored>
     return {
       mode: parsed.mode === 'list' ? 'list' : 'grid',
-      size: clampSize(Number(parsed.size ?? SIZE_DEFAULT)),
+      size: clampSize(Number(parsed.size ?? defaultSize), defaultSize),
     }
   } catch {
-    return { mode: 'grid', size: SIZE_DEFAULT }
+    return { mode: 'grid', size: defaultSize }
   }
 }
 
-export function useViewMode(storageKey: string) {
+export function useViewMode(storageKey: string, defaultSize = SIZE_DEFAULT) {
   const fullKey = `photosortx.view.${storageKey}`
-  const [state, setState] = useState<Stored>(() => load(fullKey))
+  const [state, setState] = useState<Stored>(() => load(fullKey, defaultSize))
 
   useEffect(() => {
     if (typeof window === 'undefined') return

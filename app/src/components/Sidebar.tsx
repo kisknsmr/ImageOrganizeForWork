@@ -134,7 +134,7 @@ export function Sidebar() {
             <NavLink
               to="/triage"
               className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-              title="1 枚ずつ Keep / Discard / Skip でテンポよく判定"
+              title="1 枚ずつ見て、残す・捨てる・あとでを決めます"
             >
               <span className="nav-link-icon" aria-hidden="true">
                 <TriageIcon size={17} />

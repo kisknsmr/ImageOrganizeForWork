@@ -11,12 +11,40 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import re
 from typing import Callable, Optional
 
 logger = logging.getLogger(__name__)
 
 CHUNK_SIZE = 1024 * 1024  # 1MB
 MAX_FILES = 50000
+
+
+#: 写しに付く名前（「写真 - コピー」「写真 (1)」「写真_1」など）
+_COPY_NAME = re.compile(r"(コピー|copy|[(（]\d+[)）]|_\d{1,2}|_restored)$", re.IGNORECASE)
+
+
+def split_by_content(quick_hash: str, items: list[dict]) -> list[tuple[str, list[dict], bool]]:
+    """
+    簡易判定で同じだった写真を、中身が本当に同じ組に分ける。
+
+    Returns:
+        [(見分けるための名前, 写真, 最後まで比べたか)] — 1 枚だけになった組は返さない
+    """
+    if any(not item["full_hash"] for item in items):
+        return [(quick_hash, items, False)] if len(items) > 1 else []
+    same: dict[str, list[dict]] = {}
+    for item in items:
+        same.setdefault(item["full_hash"], []).append(item)
+    return [(full_hash, group, True) for full_hash, group in same.items() if len(group) > 1]
+
+
+def choose_original(items: list[dict]) -> dict:
+    """残す 1 枚を選ぶ: 写しの名前でないもの → 仕分け済みのもの → 古いもの → 場所の短いもの。"""
+    def rank(item: dict):
+        stem = os.path.splitext(item["filename"])[0].strip()
+        return bool(_COPY_NAME.search(stem)), item["status"] != "sorted", item["mtime"] or 0, len(item["path"]), item["id"]
+    return min(items, key=rank)
 
 
 def file_md5(path: str) -> str:
@@ -49,11 +77,11 @@ def run_full_hash(
     files = db.get_files_needing_full_hash(limit=MAX_FILES)
     total = len(files)
     if total == 0:
-        status("完全ハッシュ: 対象ファイルなし")
+        status("見比べる写真はありません")
         progress(0, 0)
         return {"total": 0, "hashed": 0, "failed": 0, "stopped": False}
 
-    status(f"完全ハッシュ: {total} 件を計算中...")
+    status(f"{total} 枚の中身を見比べています...")
     hashed = 0
     failed = 0
     stopped = False
@@ -76,8 +104,8 @@ def run_full_hash(
                 logger.error("Full hash error: %s: %s", path, exc, exc_info=True)
         progress(done, total)
         if done % 20 == 0 or done == total:
-            status(f"完全ハッシュ: {done}/{total} 件")
+            status(f"中身を見比べています: {done}/{total} 枚")
 
     if not stopped:
-        status(f"完全ハッシュ完了: {hashed} 件（失敗 {failed} 件）")
+        status(f"{hashed} 枚の中身を見比べました" + (f"（{failed} 枚は読めませんでした）" if failed else ""))
     return {"total": total, "hashed": hashed, "failed": failed, "stopped": stopped}

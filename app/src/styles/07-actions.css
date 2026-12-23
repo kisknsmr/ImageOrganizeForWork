@@ -223,12 +223,69 @@
 }
 
 .page-size-label,
-.size-icon,
-.size-value {
+.size-control {
   font-size: 0.78rem;
   color: var(--ink-2);
   white-space: nowrap;
+}
+
+/* 並べ方・大きさ・枚数をしまっておくメニュー */
+.view-menu {
+  position: relative;
+}
+
+.view-menu-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--md-shape-md);
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--md-elevation-3);
+}
+
+.view-menu-panel .view-controls {
+  flex-wrap: nowrap;
+}
+
+/* ページ送り（‹ 1 / 24 ›） */
+.pager {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: var(--control-height);
+  border-radius: var(--md-shape-sm);
+  background: var(--bg-2);
+  border: 1px solid var(--line-soft);
+}
+
+.pager .icon-button {
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.pager-label {
+  min-width: 62px;
+  text-align: center;
+  font-size: 0.84rem;
+  color: var(--ink-2);
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+/* 文字や枚数が変わっても幅が変わらないようにする */
+.btn-select-all {
+  min-width: 116px;
+}
+
+.btn-count {
+  min-width: 132px;
 }
 
 .page-size-select select.input {
@@ -244,12 +301,6 @@
 .size-control input[type='range'] {
   width: 96px;
   accent-color: var(--amber);
-}
-
-.size-value {
-  min-width: 38px;
-  text-align: right;
-  color: var(--amber);
 }
 
 /* --- M3 Assist Chips & Badges ---------------------------------------- */
@@ -277,19 +328,4 @@
   border-radius: 50%;
   background: var(--keep);
   flex-shrink: 0;
-}
-
-.thumb-badge {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  z-index: 2;
-  padding: 2px 7px;
-  border-radius: var(--md-shape-xs);
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  background: var(--keep);
-  color: var(--md-on-tertiary);
-  box-shadow: var(--md-elevation-1);
 }

@@ -43,6 +43,9 @@ class SchemaMixin(DatabaseBase):
                 c.execute('CREATE INDEX IF NOT EXISTS idx_full_hash ON files (full_hash)')
                 # ゴミ箱に移した時刻（Unix 秒）。退避期間経過前の完全削除を防ぐ
                 self._migrate_add_column(c, 'files', 'trashed_at', 'REAL')
+                # ゴミ箱に移す前の場所と status。「元の場所へ戻す」で使う（ゴミ箱に無い写真は NULL）
+                self._migrate_add_column(c, 'files', 'trashed_from', 'TEXT')
+                self._migrate_add_column(c, 'files', 'trashed_status', 'TEXT')
                 # トリアージ結果（keep/discard/skip）。未トリアージは NULL
                 self._migrate_add_column(c, 'files', 'triage_status', 'TEXT')
                 c.execute('CREATE INDEX IF NOT EXISTS idx_triage_status ON files (triage_status)')

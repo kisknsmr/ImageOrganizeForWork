@@ -7,6 +7,8 @@ export type ToastInput = {
   message: string
   variant?: ToastVariant
   duration?: number
+  /** 通知の中に出すボタン（「元に戻す」など）。押すと通知は閉じる */
+  action?: { label: string; onClick: () => void }
 }
 
 export type ToastContextValue = {

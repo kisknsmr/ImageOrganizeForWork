@@ -291,7 +291,7 @@ export function FolderDropPanel({
               aria-level={node.depth + 1}
               aria-expanded={hasChildren ? open : undefined}
               className={`folder-tree-row drop-zone ${overFolder === node.path ? 'over' : ''}`}
-              style={{ paddingLeft: 4 + node.depth * 16 }}
+              style={{ paddingLeft: 4 + node.depth * 10 }}
               onDragOver={handleDragOver(node.path)}
               onDragEnter={handleDragOver(node.path)}
               onDragLeave={handleDragLeave(node.path)}

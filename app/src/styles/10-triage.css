@@ -346,7 +346,9 @@
 .film-frames {
   display: flex;
   gap: 8px;
-  overflow-x: auto;
+  overflow: auto hidden;
+  /* 棒を出すと、そのぶん写真の下が切れて縦の棒まで出てしまう */
+  scrollbar-width: none;
   height: 100%;
   align-items: center;
 }

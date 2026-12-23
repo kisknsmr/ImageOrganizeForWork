@@ -16,6 +16,8 @@ export type FileItem = {
   content_type?: string | null
   triage_status?: 'keep' | 'discard' | 'skip' | null
   is_best_in_group?: boolean
+  /** ゴミ箱の写真だけ: 捨てる前の場所。古い記録には無い */
+  trashed_from?: string | null
   scan_phase?: string | null
 }
 

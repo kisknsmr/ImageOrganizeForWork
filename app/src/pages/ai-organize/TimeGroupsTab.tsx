@@ -1,6 +1,6 @@
-import { api } from '../../api/client'
 import { LibraryTargetBar } from '../../components/LibraryTargetBar'
 import { usePhotoPreview } from '../../components/photoPreviewStore'
+import { Thumb } from '../../components/Thumb'
 import { QueryState } from '../../components/QueryState'
 import { Spinner } from '../../components/Spinner'
 import type { OrganizeGroup, PreviewTarget } from '../../types'
@@ -176,7 +176,7 @@ export function TimeGroupsTab({ vm }: { vm: AiOrganizeVM }) {
                           })
                         }
                       >
-                        <img src={api.thumbnailUrl(item.id)} alt={item.filename} loading="lazy" />
+                        <Thumb id={item.id} alt={item.filename} compact />
                       </button>
                     ))}
                     {remain > 0 && (

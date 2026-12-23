@@ -2,28 +2,33 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useMemo, useState } from 'react'
 import { api } from '../api/client'
 import { FolderDropPanel } from '../components/FolderDropPanel'
+import { Pager } from '../components/Pager'
 import { PaneResizer } from '../components/PaneResizer'
-import { PageSizeSelect } from '../components/PageSizeSelect'
 import { PreviewPane } from '../components/PreviewPane'
 import { QueryState } from '../components/QueryState'
 import { ResizableLayout } from '../components/ResizableLayout'
-import { ViewControls } from '../components/ViewControls'
+import { Thumb } from '../components/Thumb'
+import { ViewMenu } from '../components/ViewMenu'
 import { getApiErrorMessage, useToast } from '../components/useToast'
 import { useDraggableFiles } from '../hooks/useDraggableFiles'
 import { useFitPageSize } from '../hooks/useFitPageSize'
+import { useMoveToFolder } from '../hooks/useMoveToFolder'
 import { usePageSize } from '../hooks/usePageSize'
 import { useResizablePane } from '../hooks/useResizablePane'
 import { useViewMode } from '../hooks/useViewMode'
 import type { FileItem } from '../types'
+import { formatDate, formatFileSize } from '../utils/format'
 
 type FilterKind = 'all' | 'none' | 'keep' | 'discard' | 'skip'
 
+const TRIAGE_LABEL = { keep: '残す', discard: '捨てる', skip: 'あとで' } as const
+
 const FILTER_CHIPS: Array<{ id: FilterKind; label: string; dot?: string }> = [
   { id: 'all', label: 'すべて' },
-  { id: 'none', label: '未処理' },
-  { id: 'keep', label: 'Keep', dot: 'keep' },
-  { id: 'discard', label: 'Discard', dot: 'discard' },
-  { id: 'skip', label: 'Skip', dot: 'skip' },
+  { id: 'none', label: '未判定' },
+  { id: 'keep', label: TRIAGE_LABEL.keep, dot: 'keep' },
+  { id: 'discard', label: TRIAGE_LABEL.discard, dot: 'discard' },
+  { id: 'skip', label: TRIAGE_LABEL.skip, dot: 'skip' },
 ]
 
 export function GalleryPage() {
@@ -64,28 +69,12 @@ export function GalleryPage() {
     enabled: showFolderPanel,
   })
 
-  const moveMutation = useMutation({
-    mutationFn: ({ ids, folder }: { ids: number[]; folder: string }) => api.batchMoveFile(ids, folder),
-    onSuccess: async (res, vars) => {
-      const failed = res.failed_ids?.length ?? 0
-      const folderLabel = vars.folder.split(/[\\/]/).pop() || vars.folder
-      if (failed > 0) {
-        toast.warning(`${folderLabel} へ移動: ${res.moved} 件 / 失敗: ${failed} 件`, 'Gallery')
-      } else {
-        toast.success(`${res.moved} 件を「${folderLabel}」へ移動しました`, 'Gallery')
-      }
-      setSelectedIds([])
-      await files.refetch()
-    },
-    onError: (error) => {
-      toast.error(getApiErrorMessage(error), '移動に失敗しました')
-    },
-  })
+  const move = useMoveToFolder(() => setSelectedIds([]))
 
   const quickTriageMutation = useMutation({
     mutationFn: ({ id, action }: { id: number; action: 'keep' | 'discard' }) => api.triage(id, action),
     onSuccess: async (_res, vars) => {
-      toast.success(vars.action === 'keep' ? 'Keep に設定しました' : 'Discard に設定しました', 'Gallery')
+      toast.success(`「${TRIAGE_LABEL[vars.action]}」に決めました`)
       await files.refetch()
       queryClient.invalidateQueries({ queryKey: ['stats'] })
       queryClient.invalidateQueries({ queryKey: ['files', 'discard'] })
@@ -101,14 +90,6 @@ export function GalleryPage() {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
   }
 
-  const handleDrop = (folder: string, ids: number[]) => {
-    moveMutation.mutate({ ids, folder })
-  }
-
-  const handleFolderCreated = () => {
-    folders.refetch()
-  }
-
   const rawItems = useMemo(() => files.data?.items ?? [], [files.data?.items])
   const needle = search.trim().toLowerCase()
   const items = useMemo(() => {
@@ -121,100 +102,66 @@ export function GalleryPage() {
 
   return (
     <section className="page wide">
-      <div className="toolbar toolbar-stacked">
-        {/* 上段: 検索・ステータス絞り込み ＋ 表示切替 */}
-        <div className="toolbar-band">
-          <div className="toolbar-group gallery-filter-bar">
-            <input
-              type="search"
-              className="input gallery-search-input"
-              placeholder="ファイル名・フォルダで絞り込み..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              aria-label="ファイル名やフォルダで絞り込み"
-            />
-            <div className="filter-chips" role="group" aria-label="判定ステータスで絞り込み">
-              {FILTER_CHIPS.map((chip) => (
-                <button
-                  key={chip.id}
-                  type="button"
-                  className={`fchip ${filter === chip.id ? 'active' : ''}`}
-                  onClick={() => {
-                    setFilter(chip.id)
-                    setPage(1)
-                  }}
-                >
-                  {chip.dot && <span className={`status-bead ${chip.dot}`} aria-hidden="true" />}
-                  {chip.label}
-                </button>
-              ))}
-            </div>
+      <div className="toolbar">
+        <div className="toolbar-group gallery-filter-bar">
+          <input
+            type="search"
+            className="input gallery-search-input"
+            placeholder="このページの中から探す"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label="ファイル名やフォルダ名で探す"
+          />
+          <div className="filter-chips" role="group" aria-label="判定で絞り込み">
+            {FILTER_CHIPS.map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                className={`fchip ${filter === chip.id ? 'active' : ''}`}
+                onClick={() => {
+                  setFilter(chip.id)
+                  setPage(1)
+                }}
+              >
+                {chip.dot && <span className={`status-bead ${chip.dot}`} aria-hidden="true" />}
+                {chip.label}
+              </button>
+            ))}
           </div>
-
-          <div className="toolbar-group">
-            <ViewControls
-              mode={view.mode}
-              size={view.size}
-              sizeMin={view.sizeMin}
-              sizeMax={view.sizeMax}
-              onModeChange={view.setMode}
-              onSizeChange={view.setSize}
-            />
-          </div>
-        </div>
-
-        {/* 下段: 件数・選択状態・移動パネル・ページ送り */}
-        <div className="toolbar-band">
-          <div className="toolbar-group">
-            <span className="muted" style={{ fontSize: '0.84rem', fontVariantNumeric: 'tabular-nums' }}>
-              全 <b>{(files.data?.total ?? 0).toLocaleString()}</b> 件 · {page} / {totalPages} ページ
-            </span>
-            {selectedIds.length > 0 && (
+          <span className="muted gallery-count">
+            {selectedIds.length > 0 ? (
               <>
-                <span className="status-chip">選択中 {selectedIds.length} 件</span>
-                <button
-                  type="button"
-                  className="button ghost"
-                  onClick={() => setSelectedIds([])}
-                >
-                  選択解除
+                {selectedIds.length} 枚を選択中
+                <button type="button" className="wb-btn" onClick={() => setSelectedIds([])}>
+                  やめる
                 </button>
               </>
+            ) : (
+              `${(files.data?.total ?? 0).toLocaleString()} 枚`
             )}
-          </div>
-
-          <div className="toolbar-group">
-            <PageSizeSelect
-              value={pageSizeSetting}
-              resolved={fitPageSize}
-              onChange={(size) => {
+          </span>
+        </div>
+        <div className="toolbar-group">
+          <button
+            type="button"
+            className={`button ghost ${showFolderPanel ? 'active' : ''}`}
+            onClick={() => setShowFolderPanel((v) => !v)}
+            title="フォルダの一覧を出します。写真を引っぱって移せます"
+          >
+            フォルダへ移す
+          </button>
+          <ViewMenu
+            view={view}
+            pageSize={{
+              setting: pageSizeSetting,
+              resolved: fitPageSize,
+              onChange: (size) => {
                 setPageSize(size)
                 setPage(1)
-              }}
-            />
-            <button
-              className={`button ${showFolderPanel ? '' : 'secondary'}`}
-              type="button"
-              onClick={() => setShowFolderPanel((v) => !v)}
-              title="フォルダパネルでドラッグ＆ドロップ移動"
-            >
-              {showFolderPanel ? '移動パネルを隠す' : 'フォルダ移動パネル'}
-            </button>
-            <button
-              className="button secondary"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-            >
-              前へ
-            </button>
-            <button
-              className="button secondary"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            >
-              次へ
-            </button>
-          </div>
+              },
+            }}
+          />
+          <Pager page={page} totalPages={totalPages} onChange={setPage} />
         </div>
       </div>
 
@@ -265,15 +212,15 @@ export function GalleryPage() {
                       {item.triage_status && (
                         <span
                           className={`status-bead thumb-status-dot ${item.triage_status}`}
-                          title={item.triage_status}
+                          title={TRIAGE_LABEL[item.triage_status]}
                         />
                       )}
-                      <img src={api.thumbnailUrl(item.id)} alt={item.filename} loading="lazy" />
+                      <Thumb id={item.id} alt={item.filename} compact={view.mode === 'list'} />
                       <div className="quick-actions">
                         <button
                           type="button"
                           className="qa-btn qa-keep"
-                          title="Keep に設定"
+                          title="「残す」に決める"
                           onClick={(e) => {
                             e.stopPropagation()
                             quickTriageMutation.mutate({ id: item.id, action: 'keep' })
@@ -284,7 +231,7 @@ export function GalleryPage() {
                         <button
                           type="button"
                           className="qa-btn qa-discard"
-                          title="Discard に設定"
+                          title="「捨てる」に決める"
                           onClick={(e) => {
                             e.stopPropagation()
                             quickTriageMutation.mutate({ id: item.id, action: 'discard' })
@@ -296,7 +243,7 @@ export function GalleryPage() {
                     </div>
                     <span>{item.filename}</span>
                     <p className="thumb-meta">
-                      {item.triage_status ? item.triage_status.toUpperCase() : item.content_type ?? item.extension}
+                      {formatDate(item.mtime)} · {formatFileSize(item.size)}
                     </p>
                   </div>
                 )
@@ -316,11 +263,9 @@ export function GalleryPage() {
             folders={folders.data?.folders ?? []}
             libraryRoot={folders.data?.root_path}
             counts={folders.data?.counts}
-            onDropFiles={handleDrop}
-            onFolderCreated={handleFolderCreated}
-            disabled={moveMutation.isPending}
-            title="ドロップで移動"
-            hint="サムネをここのフォルダへドラッグすると一括移動できます。"
+            onDropFiles={(folder, ids) => move.mutate({ ids, folder })}
+            onFolderCreated={() => void folders.refetch()}
+            disabled={move.isPending}
           />
         )}
       </ResizableLayout>

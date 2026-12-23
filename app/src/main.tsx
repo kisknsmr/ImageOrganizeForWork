@@ -14,7 +14,10 @@ const queryClient = new QueryClient({
       retry: 3,
       retryDelay: (attempt) => Math.min(500 * 2 ** attempt, 4000),
       staleTime: 5000,
+      // 相手は同じ PC の中のサーバー。インターネットが切れても止めない
+      networkMode: 'always',
     },
+    mutations: { networkMode: 'always' },
   },
 })
 

@@ -1,0 +1,311 @@
+/* ---------------------------------------------------------------------
+ * 15. 類似・重複の片付け画面
+ *     左 = 組の一覧 / 中央 = 残す・捨てる / 右 = 拡大
+ *     ボタンの位置が動かないよう、画面の高さに合わせて 3 列を同じ高さにする
+ * ------------------------------------------------------------------- */
+
+.content:has(.cleaner-page) {
+  display: flex;
+  flex-direction: column;
+}
+
+.content:has(.cleaner-page) > .page-transition {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 560px;
+}
+
+.cleaner-page {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 14px;
+}
+
+.cleaner {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-height: 0;
+  outline: none;
+}
+
+.cleaner > .toolbar {
+  position: static;
+  flex-shrink: 0;
+}
+
+.cleaner > .workspace {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.cleaner .pane,
+.cleaner .preview-pane,
+.cleaner .folder-drop-panel {
+  position: static;
+  max-height: none;
+}
+
+.cleaner kbd {
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 0.7rem;
+  opacity: 0.6;
+}
+
+/* --- 左: 写真つきの組の一覧 --- */
+
+.cleaner-list {
+  padding: 8px 0 8px 8px;
+}
+
+.group-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* 高さは GroupList.tsx の ROW_H と揃える */
+.group-row {
+  position: absolute;
+  left: 0;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 64px;
+  padding: 0 8px 0 5px;
+  border: 1px solid transparent;
+  border-radius: var(--md-shape-sm);
+  background: transparent;
+  color: var(--ink-2);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.group-row:hover {
+  background: rgba(255, 240, 215, 0.05);
+  color: var(--ink);
+}
+
+.group-row.selected {
+  background: var(--md-primary-container);
+  border-color: rgba(232, 163, 61, 0.45);
+  color: var(--md-on-primary-container);
+}
+
+.group-row-thumb {
+  flex-shrink: 0;
+  width: 54px;
+  height: 54px;
+  border-radius: var(--md-shape-xs);
+  overflow: hidden;
+  background: var(--sunken);
+}
+
+.group-row-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.group-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.group-row-text b {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.group-row-text small {
+  font-size: 0.76rem;
+  opacity: 0.8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- 中央: 残す・捨てるを選ぶ写真 --- */
+
+/* 枚数が少ない組は、選んだ大きさの 2 倍を上限に写真を広げる。狭くても 2 枚は横に並べて見比べられる */
+.pick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(var(--thumb-size), 50% - 6px), 1fr));
+  gap: 12px;
+  max-width: calc(var(--pick-count) * var(--thumb-size) * 2);
+}
+
+.pick-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px;
+  border: 2px solid var(--keep);
+  border-radius: var(--md-shape-md);
+  background: var(--bg-2);
+  cursor: grab;
+}
+
+.pick-card.discard {
+  border-color: var(--discard-deep);
+}
+
+.pick-photo {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  /* 低い画面でも「残す／捨てる」のボタンが見えるようにする */
+  max-height: 40vh;
+  padding: 0;
+  border: 0;
+  border-radius: var(--md-shape-xs);
+  overflow: hidden;
+  background: var(--sunken) center / contain no-repeat;
+  cursor: zoom-in;
+}
+
+.pick-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.pick-card.discard .pick-photo {
+  opacity: 0.55;
+}
+
+.pick-card.previewing .pick-photo {
+  outline: 2px solid var(--amber);
+}
+
+.pick-best {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  padding: 2px 8px;
+  border-radius: var(--md-shape-full);
+  background: rgba(14, 12, 10, 0.78);
+  color: var(--keep);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.pick-toggle {
+  height: 36px;
+  border: 0;
+  border-radius: var(--md-shape-sm);
+  background: var(--keep-deep);
+  color: #d4f4dd;
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pick-toggle:hover {
+  filter: brightness(1.2);
+}
+
+.pick-card.discard .pick-toggle {
+  background: var(--discard-deep);
+  color: #ffdad5;
+}
+
+.pick-name {
+  font-size: 0.82rem;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 保存場所は長いので 2 行まで。行数が違ってもカードの高さは揃える */
+.pick-meta {
+  height: 2.2rem;
+  font-size: 0.76rem;
+  line-height: 1.1rem;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cleaner-note {
+  margin-bottom: 10px;
+}
+
+/* --- 下: 操作欄 --- */
+
+.cleaner-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.cleaner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* フォルダの一覧を出すと狭くなるので、キーの表示は主ボタンだけにする */
+.workspace.with-folder .cleaner-actions .secondary kbd {
+  display: none;
+}
+
+.cleaner-main {
+  flex: 1;
+  min-width: 190px;
+}
+
+/* 文が無いときも高さを空けておき、下のボタンを動かさない */
+.cleaner-undo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 幅が足りないときは拡大を下へ回し、組の一覧と写真は横に並べたままにする */
+@container content (max-width: 1020px) {
+  .content:has(.cleaner-page) > .page-transition {
+    flex: none;
+  }
+
+  .cleaner > .workspace {
+    flex: none;
+    grid-template-columns: 190px minmax(0, 1fr);
+    grid-template-rows: max(400px, calc(100vh - 256px)) auto;
+  }
+
+  .cleaner .preview-pane,
+  .cleaner .folder-drop-panel {
+    grid-column: 1 / -1;
+  }
+}

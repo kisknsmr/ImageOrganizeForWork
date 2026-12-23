@@ -10,6 +10,17 @@
     var(--side-pane-width, clamp(276px, 24cqi, 420px));
 }
 
+/* 幅が足りないときは拡大を下へ回す（境目のつまみが消えるので、列の数も合わせる） */
+@container content (max-width: 1020px) {
+  .review-workspace {
+    grid-template-columns: 192px minmax(0, 1fr);
+  }
+
+  .review-workspace > .preview-pane {
+    grid-column: 1 / -1;
+  }
+}
+
 .review-deck .ctrl-section {
   padding: 10px 13px;
   gap: 8px;
@@ -111,12 +122,6 @@
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-}
-
-.review-pager {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
 }
 
 .review-bulk-actions {

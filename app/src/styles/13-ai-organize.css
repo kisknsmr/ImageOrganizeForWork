@@ -695,23 +695,3 @@
   align-items: center;
   gap: 6px;
 }
-
-/* ギャラリー等の2段構造ツールバー */
-.toolbar-stacked {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-}
-
-.toolbar-band {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.toolbar-band + .toolbar-band {
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-}

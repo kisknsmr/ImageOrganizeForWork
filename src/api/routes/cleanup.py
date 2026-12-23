@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from ...config import config
 from ...services.ai_category_service import MODEL_ID
-from ...services.duplicate_service import run_full_hash
+from ...services.duplicate_service import choose_original, run_full_hash, split_by_content
 from ...services.similar_service import group_similar
 from .. import state
 
@@ -54,30 +54,29 @@ def _best_shot(items: list[dict]) -> Optional[dict]:
 
 
 @router.get("/api/duplicates")
-def duplicates(use_full_hash: bool = False) -> dict:
-    # 簡易ハッシュのグループは pending_full_hash の算出にも使うので一度だけ計算する
-    quick_groups = state.db.get_duplicate_groups(use_full_hash=False)
-    raw_groups = state.db.get_duplicate_groups(use_full_hash=True) if use_full_hash else quick_groups
+def duplicates() -> dict:
+    """
+    重複の組。verified=True は、ファイルの最後まで比べて同じだと確かめた組。
 
+    簡易判定（先頭 8KB とサイズ）で同じでも、続きが違うことがある。画面は verified の組だけを
+    1 クリックで片付けられるようにする。
+    """
+    quick_groups = state.db.get_duplicate_groups(use_full_hash=False)
     groups = []
-    for hash_value, size, ids in raw_groups:
-        items = [row for fid in ids if (row := state.db.get_file_by_id(fid))]
-        if len(items) < 2:
-            continue
-        groups.append({
-            # 同じ簡易ハッシュでもサイズが異なれば別グループなので、
-            # UI 側のキーにはハッシュとサイズの組を使う。
-            "key": f"{hash_value}:{size}",
-            "hash": hash_value,
-            "size": size,
-            "count": len(items),
-            "items": items,
-        })
+    for hash_value, size, ids in quick_groups:
+        rows = [row for fid in ids if (row := state.db.get_file_by_id(fid))]
+        for key, items, verified in split_by_content(hash_value, rows):
+            groups.append({
+                "id": f"{key}:{size}",
+                "size": size,
+                "count": len(items),
+                "verified": verified,
+                "best_id": choose_original(items)["id"],
+                "items": items,
+            })
     return {
         "groups": groups,
-        "use_full_hash": use_full_hash,
-        # 「完全 (精密)」は full_hash 列が埋まっていないと常に 0 件になる。
-        # UI が計算ジョブを促せるように未計算件数を返す。
+        # まだ最後まで比べていない件数。画面はこれが残っていれば計算を始める
         "pending_full_hash": state.db.count_files_needing_full_hash(quick_groups=quick_groups),
     }
 
@@ -86,7 +85,7 @@ def duplicates(use_full_hash: bool = False) -> dict:
 def duplicates_full_hash_start() -> dict:
     pending = state.db.count_files_needing_full_hash()
     if pending == 0:
-        return {"started": False, "pending": 0, "message": "完全ハッシュの計算対象はありません。", "job": state.jobs.snapshot()}
+        return {"started": False, "pending": 0, "message": "見比べる写真はありません", "job": state.jobs.snapshot()}
     state.start_job("full_hash", _run_full_hash)
     return {"started": True, "pending": pending, "job": state.jobs.snapshot()}
 

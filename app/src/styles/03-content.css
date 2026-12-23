@@ -107,24 +107,6 @@
   color: var(--ink);
 }
 
-.page-sticky {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  margin: 0 calc(var(--page-pad) * -1);
-  padding: 8px var(--page-pad) 10px;
-  background: rgba(20, 18, 15, 0.94);
-  backdrop-filter: blur(10px);
-}
-
-.page-sticky > .toolbar {
-  position: static;
-  margin: 0;
-}
-
 .toolbar {
   position: sticky;
   top: 0;

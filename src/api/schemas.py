@@ -47,7 +47,7 @@ class BatchTriageRequest(BaseModel):
     items: list[BatchTriageItem]
 
 
-class BatchTrashRequest(BaseModel):
+class FileIdsRequest(BaseModel):
     file_ids: list[int]
 
 

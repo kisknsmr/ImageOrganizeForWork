@@ -13,6 +13,9 @@ from .base import DatabaseBase
 
 logger = logging.getLogger(__name__)
 
+#: ゴミ箱から出した写真に残さない記録
+_FORGET_TRASH = "trashed_at = NULL, trashed_from = NULL, trashed_status = NULL"
+
 #: 移動を取り消した写真の status。解析が済んでいない写真を「解析済み」にしない
 _STATUS_AFTER_RETURN = (
     "CASE WHEN ? THEN 'sorted' WHEN analyzed_at IS NULL THEN 'unprocessed' ELSE 'analyzed' END"
@@ -44,7 +47,7 @@ class FileOpsMixin(DatabaseBase):
                 dest = self._move_on_disk(fid, src, folder)
                 try:
                     self.conn.execute(
-                        "UPDATE files SET path = ?, status = 'sorted', trashed_at = NULL WHERE id = ?",
+                        f"UPDATE files SET path = ?, status = 'sorted', {_FORGET_TRASH} WHERE id = ?",
                         (dest, fid),
                     )
                     self.conn.commit()
@@ -62,11 +65,13 @@ class FileOpsMixin(DatabaseBase):
     def move_to_trash(self, fid: int) -> bool:
         with self.lock:
             try:
-                row = self.conn.execute("SELECT path FROM files WHERE id = ?", (fid,)).fetchone()
+                row = self.conn.execute("SELECT path, status FROM files WHERE id = ?", (fid,)).fetchone()
                 if not row:
                     logger.warning(f"File not found in database: id={fid}")
                     return False
-                src_path = row[0]
+                src_path, status = row
+                if status == "trash":
+                    return True  # もう入っている。動かし直すと、元の場所の記録が消えてしまう
                 if not config.validate_path(src_path):
                     logger.warning(f"Invalid path for move_to_trash: {src_path}")
                     return False
@@ -98,8 +103,9 @@ class FileOpsMixin(DatabaseBase):
                     logger.info(f"Moved to Trash: {src_path} -> {dest_path}")
                     now_ts = time.time()
                     self.conn.execute(
-                        "UPDATE files SET path = ?, status = 'trash', trashed_at = ? WHERE id = ?",
-                        (dest_path, now_ts, fid),
+                        "UPDATE files SET path = ?, status = 'trash', trashed_at = ?, "
+                        "trashed_from = ?, trashed_status = ? WHERE id = ?",
+                        (dest_path, now_ts, src_path, status, fid),
                     )
                     self.conn.commit()
                     return True
@@ -112,6 +118,34 @@ class FileOpsMixin(DatabaseBase):
             except Exception as e:
                 logger.error(f"Unexpected error in move_to_trash for file_id {fid}: {e}", exc_info=True)
                 return False
+
+    def restore_from_trash(self, fid: int) -> bool:
+        """
+        ゴミ箱の写真を、捨てる前の場所へ戻す。同名の別の写真があるときは、名前を変えて並べる。
+
+        元の場所の記録が無い写真（この機能ができる前に捨てたもの）は戻さず、False を返す。
+        """
+        with self.lock:
+            row = self.conn.execute(
+                "SELECT path, trashed_from, trashed_status FROM files WHERE id = ? AND status = 'trash'",
+                (fid,)).fetchone()
+            if not row or not row[1]:
+                return False
+            current, original, status = row
+            if not config.validate_path(current) or not config.validate_path(original):
+                return False
+            home, name = os.path.split(original)
+            try:
+                os.makedirs(home, exist_ok=True)
+                dest = self._move_on_disk(fid, current, home, name)
+                self.conn.execute(
+                    f"UPDATE files SET path = ?, status = ?, {_FORGET_TRASH} WHERE id = ?",
+                    (dest, status or "unprocessed", fid))
+                self.conn.commit()
+            except (OSError, sqlite3.Error) as e:
+                logger.error(f"Failed to restore {current} -> {original}: {e}")
+                return False
+        return True
 
     def get_trash_files(self) -> List[Tuple[int, str, float, str, Optional[float]]]:
         with self.lock:
@@ -217,7 +251,7 @@ class FileOpsMixin(DatabaseBase):
             with self.lock:
                 dest = self._move_on_disk(fid, src, folder)
                 self.conn.execute(
-                    "UPDATE files SET path = ?, status = 'sorted', trashed_at = NULL WHERE id = ?",
+                    f"UPDATE files SET path = ?, status = 'sorted', {_FORGET_TRASH} WHERE id = ?",
                     (dest, fid),
                 )
                 self.conn.commit()
