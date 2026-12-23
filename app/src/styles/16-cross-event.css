@@ -2,30 +2,153 @@
  * 13. Cross-Event Deep Dive (Phase 3 — Fixed Slot Cards)
  * ------------------------------------------------------------------- */
 
-.cross-folder-groups {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.cross-exif-line {
+  margin: 0;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
 }
 
-.cross-folder-group {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
+/* 深掘りするフォルダを選ぶ欄。ふだんは 1 行だけ見せ、押したときに一覧を開く */
+.folder-select {
+  position: relative;
+  min-width: 0;
 }
 
-.cross-folder-group-label {
-  font-size: 0.74rem;
-  font-weight: 700;
-  color: var(--ink-3);
-  letter-spacing: 0.03em;
-}
-
-.cross-folder-chips {
+.folder-select-trigger {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 12px;
+  width: 100%;
+  height: var(--control-height);
+  padding: 0 12px;
+  border-radius: var(--md-shape-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--sunken);
+  color: var(--ink);
+  font-size: 0.92rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.folder-select-trigger:hover:not(:disabled),
+.folder-select-trigger[aria-expanded='true'] {
+  border-color: var(--amber);
+}
+
+.folder-select-trigger:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.folder-select-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.folder-select-meta {
+  flex-shrink: 0;
+  font-size: 0.8rem;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.folder-select-caret {
+  margin-left: auto;
+  color: var(--ink-3);
+}
+
+.folder-select-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-height: min(560px, 62vh);
+  padding: 12px;
+  border-radius: var(--md-shape-md);
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--md-elevation-3);
+}
+
+.folder-select-search {
+  flex-shrink: 0;
+  width: 100%;
+}
+
+.folder-select-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  align-items: start;
+  gap: 12px 20px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.folder-select-title {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 4px;
+  padding: 0 10px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--ink-3);
+}
+
+.folder-select-title span {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.folder-select-item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--md-shape-xs);
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.88rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.folder-select-item:hover,
+.folder-select-item:focus-visible {
+  background: var(--bg-2);
+}
+
+.folder-select-item.active {
+  border-color: var(--amber);
+  color: var(--amber-hi);
+}
+
+.folder-select-item .folder-select-name {
+  font-weight: 500;
+}
+
+.folder-select-parent {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 0.76rem;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.folder-select-empty {
+  margin: 4px 10px 8px;
 }
 
 .cross-exif-notice {
@@ -175,4 +298,23 @@
   color: var(--discard);
   font-size: 0.76rem;
   font-weight: 700;
+}
+
+/* リスト表示: 1 段目に日時と場所、2 段目に名前と写真、3 段目に関連写真 */
+.card-rows > .cross-event-card > .ai-cat-head,
+.card-rows > .cross-event-card > .cross-companion-box {
+  grid-column: 1 / -1;
+}
+
+.card-rows > .cross-event-card > .ai-cat-name-row {
+  grid-column: 1 / 3;
+}
+
+.card-rows > .cross-event-card > .cross-section-label {
+  display: none;
+}
+
+.card-rows > .cross-event-card > .cross-companion-box {
+  margin-top: 0;
+  padding: 5px 10px;
 }

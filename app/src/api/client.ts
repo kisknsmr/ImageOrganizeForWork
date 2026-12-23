@@ -23,6 +23,7 @@ import type {
   OrganizeApplyResult,
   OrganizeCapabilities,
   OrganizePreview,
+  OrganizeUnit,
   PagedFiles,
   PeopleCapabilities,
   PeopleExportMode,
@@ -178,9 +179,9 @@ export const api = {
     ),
   similar: (distance = 5) => request<SimilarResponse>(`/api/similar?distance=${distance}`),
   organizeCapabilities: () => request<OrganizeCapabilities>('/api/organize/capabilities'),
-  organizePreview: (gapHours = 6, minGroupSize = 1, maxItemsPerGroup = 8) =>
+  organizePreview: (unit: OrganizeUnit, gapHours = 6, minGroupSize = 1, maxItemsPerGroup = 8) =>
     request<OrganizePreview>(
-      `/api/organize/preview?gap_hours=${gapHours}&min_group_size=${minGroupSize}&max_items_per_group=${maxItemsPerGroup}`,
+      `/api/organize/preview?unit=${unit}&gap_hours=${gapHours}&min_group_size=${minGroupSize}&max_items_per_group=${maxItemsPerGroup}`,
     ),
   organizeApply: (destinationRoot: string, groups: Array<{ name: string; file_ids: number[] }>) =>
     request<OrganizeApplyResult>('/api/organize/apply', {

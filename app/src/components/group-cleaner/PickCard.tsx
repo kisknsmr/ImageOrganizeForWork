@@ -11,7 +11,9 @@ type PickCardProps = {
   best: boolean
   previewing: boolean
   meta: ReactNode
-  onToggle: () => void
+  /** リスト表示。写真が小さいので、一覧用の画像で足りる */
+  compact: boolean
+  onToggle: (shift: boolean) => void
   onPreview: () => void
   onDragStart: (event: DragEvent<HTMLElement>) => void
 }
@@ -23,6 +25,7 @@ export function PickCard({
   best,
   previewing,
   meta,
+  compact,
   onToggle,
   onPreview,
   onDragStart,
@@ -41,7 +44,7 @@ export function PickCard({
         onClick={onPreview}
         title="右に大きく出します"
       >
-        <Thumb id={item.id} alt={item.filename} maxSize={PICK_PHOTO_SIZE} />
+        <Thumb id={item.id} alt={item.filename} compact={compact} maxSize={compact ? undefined : PICK_PHOTO_SIZE} />
         {best && <span className="pick-best">おすすめ</span>}
       </button>
       <button
@@ -50,7 +53,7 @@ export function PickCard({
         aria-pressed={discard}
         aria-label={`${item.filename}: いまは「${discard ? '捨てる' : '残す'}」`}
         title={discard ? '押すと「残す」に変わります' : '押すと「捨てる」に変わります'}
-        onClick={onToggle}
+        onClick={(e) => onToggle(e.shiftKey)}
       >
         {discard ? '× 捨てる' : '✓ 残す'}
       </button>

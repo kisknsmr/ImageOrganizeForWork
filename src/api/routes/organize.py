@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
 
@@ -21,6 +22,7 @@ def organize_capabilities() -> dict:
 
 @router.get("/api/organize/preview")
 def organize_preview(
+    unit: Literal["day", "gap"] = Query("gap"),
     gap_hours: float = Query(6.0, ge=0.1, le=168.0),
     min_group_size: int = Query(1, ge=1, le=10000),
     max_items_per_group: int = Query(8, ge=1, le=100),
@@ -30,8 +32,9 @@ def organize_preview(
         gap_hours=gap_hours,
         min_group_size=min_group_size,
         max_items_per_group=max_items_per_group,
+        unit=unit,
     )
-    return {"gap_hours": gap_hours, "min_group_size": min_group_size, "groups": groups}
+    return {"unit": unit, "gap_hours": gap_hours, "min_group_size": min_group_size, "groups": groups}
 
 
 @router.post("/api/organize/apply")

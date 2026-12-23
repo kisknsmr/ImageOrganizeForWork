@@ -1,10 +1,17 @@
+import { useState } from 'react'
 import { LibraryTargetBar } from '../../components/LibraryTargetBar'
-import { usePhotoPreview } from '../../components/photoPreviewStore'
-import { Thumb } from '../../components/Thumb'
+import { CardListBar } from '../../components/CardListBar'
+import { MiniThumbs } from '../../components/MiniThumbs'
 import { QueryState } from '../../components/QueryState'
+import { SelectAllButton } from '../../components/SelectAllButton'
 import { Spinner } from '../../components/Spinner'
-import type { OrganizeGroup, PreviewTarget } from '../../types'
+import { toFlags, useRangeSelect, withShift } from '../../hooks/useRangeSelect'
+import { useViewMode } from '../../hooks/useViewMode'
+import type { OrganizeGroup, OrganizeUnit } from '../../types'
 import type { AiOrganizeVM } from './useAiOrganize'
+
+/** 一度に出すイベントの数。全部を一度に出すと、チェックを付けるたびに待たされる */
+const EVENT_STEP = 60
 
 function formatRange(group: OrganizeGroup): string {
   if (!group.start_time) return '日付不明'
@@ -13,10 +20,13 @@ function formatRange(group: OrganizeGroup): string {
   return start === end ? start : `${start} 〜 ${end}`
 }
 
-
 export function TimeGroupsTab({ vm }: { vm: AiOrganizeVM }) {
-  const { activeItem, openPreview } = usePhotoPreview()
   const {
+    timeUnit,
+    setTimeUnit,
+    timeYear,
+    setTimeYear,
+    timeYears,
     gapHours,
     setGapHours,
     minGroupSize,
@@ -33,6 +43,14 @@ export function TimeGroupsTab({ vm }: { vm: AiOrganizeVM }) {
     selectedTimeCount,
     timeApply,
   } = vm
+  const [shownCount, setShownCount] = useState(EVENT_STEP)
+  const view = useViewMode('time-groups')
+  const order = timeGroups.map((group) => group.id)
+  const range = useRangeSelect(
+    order,
+    timeGroups.filter(isTimeIncluded).map((group) => group.id),
+    (ids) => setTimeIncluded((prev) => ({ ...prev, ...toFlags(order, ids) })),
+  )
   return (
     <>
       <LibraryTargetBar label="まとめ対象フォルダ" disabled={vm.busy} />
@@ -49,21 +67,35 @@ export function TimeGroupsTab({ vm }: { vm: AiOrganizeVM }) {
             </span>
           </div>
 
-          <div className="ctrl-grid cols-2">
-            <label className="ctrl-field">
-              <span className="ctrl-field-label">別イベントにする間隔（時間）</span>
-              <input
+          <div className={`ctrl-grid ${timeUnit === 'gap' ? '' : 'cols-3'}`}>
+            <label className="ctrl-field" title="撮影した日時で分けます">
+              <span className="ctrl-field-label">まとめ方</span>
+              <select
                 className="input"
-                type="number"
-                min={1}
-                max={168}
-                value={gapHours}
-                onChange={(e) => setGapHours(Math.min(168, Math.max(1, Number(e.target.value) || 1)))}
+                value={timeUnit}
+                onChange={(e) => setTimeUnit(e.target.value as OrganizeUnit)}
                 disabled={timeApply.isPending}
-              />
+              >
+                <option value="day">1日ごと（標準）</option>
+                <option value="gap">写真のない時間が続いたら分ける</option>
+              </select>
             </label>
+            {timeUnit === 'gap' && (
+              <label className="ctrl-field">
+                <span className="ctrl-field-label">別イベントにする間隔（時間）</span>
+                <input
+                  className="input"
+                  type="number"
+                  min={1}
+                  max={168}
+                  value={gapHours}
+                  onChange={(e) => setGapHours(Math.min(168, Math.max(1, Number(e.target.value) || 1)))}
+                  disabled={timeApply.isPending}
+                />
+              </label>
+            )}
             <label className="ctrl-field">
-              <span className="ctrl-field-label">グループ化する最小枚数</span>
+              <span className="ctrl-field-label">まとめる最小枚数</span>
               <input
                 className="input"
                 type="number"
@@ -76,6 +108,25 @@ export function TimeGroupsTab({ vm }: { vm: AiOrganizeVM }) {
                 disabled={timeApply.isPending}
               />
             </label>
+            <label className="ctrl-field" title="選んだ年のイベントだけを出します。整理されるのも、その年の分だけです">
+              <span className="ctrl-field-label">表示する年</span>
+              <select
+                className="input"
+                value={timeYear}
+                onChange={(e) => {
+                  setTimeYear(e.target.value)
+                  setShownCount(EVENT_STEP)
+                }}
+                disabled={timeApply.isPending}
+              >
+                <option value="">すべての年</option>
+                {timeYears.map((year) => (
+                  <option key={year} value={year}>
+                    {year}年
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
         </div>
 
@@ -85,6 +136,13 @@ export function TimeGroupsTab({ vm }: { vm: AiOrganizeVM }) {
               <span className="ctrl-step-badge action">実行</span>
               <h3 className="ctrl-section-title">整理先フォルダと一括移動</h3>
             </div>
+            <SelectAllButton
+              selected={selectedTimeGroups.length}
+              onSelectAll={() => setTimeIncluded(toFlags(order, order))}
+              onClear={() => setTimeIncluded({})}
+              hint={`${timeYear ? `${timeYear}年` : 'すべての年'}のイベント ${timeGroups.length.toLocaleString()} 個を、まだ出していない分も含めて選びます。`}
+              disabled={timeApply.isPending || timeGroups.length === 0}
+            />
           </div>
           <div className="path-action-row">
             <input
@@ -127,17 +185,19 @@ export function TimeGroupsTab({ vm }: { vm: AiOrganizeVM }) {
       />
 
       {!timePreview.isPending && !timePreview.isError && (
-        <div className="list-grid">
-          {timeGroups.map((group) => (
-            <article key={group.id} className={`card ${isTimeIncluded(group) ? 'selected' : ''}`}>
-              <div className="toolbar-group" style={{ justifyContent: 'space-between', width: '100%' }}>
-                <label className="muted" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <>
+          {timeGroups.length > 0 && (
+            <CardListBar view={view}>{timeGroups.length.toLocaleString()} 個のイベント</CardListBar>
+          )}
+          <div className={view.mode === 'grid' ? 'list-grid' : 'card-rows'}>
+          {timeGroups.slice(0, shownCount).map((group) => (
+            <article key={group.id} className={`card time-card ${isTimeIncluded(group) ? 'selected' : ''}`}>
+              <div className="ai-cat-head">
+                <label className="muted ai-cat-check">
                   <input
                     type="checkbox"
                     checked={isTimeIncluded(group)}
-                    onChange={(e) =>
-                      setTimeIncluded((prev) => ({ ...prev, [group.id]: e.target.checked }))
-                    }
+                    onChange={(e) => range.pick(group.id, withShift(e))}
                   />
                   {formatRange(group)}
                 </label>
@@ -149,48 +209,31 @@ export function TimeGroupsTab({ vm }: { vm: AiOrganizeVM }) {
                 value={timeNames[group.id] ?? group.suggested_name}
                 onChange={(e) => setTimeNames((prev) => ({ ...prev, [group.id]: e.target.value }))}
               />
-              {(() => {
-                const hasMore = group.count > 8
-                const shown = group.items.slice(0, hasMore ? 7 : 8)
-                const remain = group.count - shown.length
-                const emptyCount = Math.max(0, 8 - shown.length - (remain > 0 ? 1 : 0))
-                const groupName = timeNames[group.id] ?? group.suggested_name
-                const previewList: PreviewTarget[] = group.items.map((it) => ({
+              <MiniThumbs
+                targets={group.items.map((it) => ({
                   id: it.id,
                   filename: it.filename,
                   path: it.path,
-                  contextLabel: groupName,
-                }))
-                return (
-                  <div className="ai-cat-thumbs">
-                    {shown.map((item, idx) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className={`ai-mini-thumb ai-mini-thumb-btn ${activeItem?.id === item.id ? 'is-previewing' : ''}`}
-                        title={`${item.filename} — クリックで右ペインに表示`}
-                        onClick={() =>
-                          openPreview(previewList[idx], {
-                            items: previewList,
-                            groupTitle: `${groupName}（${group.count.toLocaleString()} 枚）`,
-                          })
-                        }
-                      >
-                        <Thumb id={item.id} alt={item.filename} compact />
-                      </button>
-                    ))}
-                    {remain > 0 && (
-                      <div className="ai-mini-more">+{remain.toLocaleString()}</div>
-                    )}
-                    {Array.from({ length: emptyCount }).map((_, idx) => (
-                      <div key={`tg-empty-${idx}`} className="ai-mini-empty" aria-hidden="true" />
-                    ))}
-                  </div>
-                )
-              })()}
+                  contextLabel: timeNames[group.id] ?? group.suggested_name,
+                }))}
+                total={group.count}
+                allIds={group.file_ids}
+                slots={view.mode === 'grid' ? 8 : 5}
+                groupTitle={`${timeNames[group.id] ?? group.suggested_name}（${group.count.toLocaleString()} 枚）`}
+              />
             </article>
           ))}
-        </div>
+          </div>
+          {timeGroups.length > shownCount && (
+            <button
+              type="button"
+              className="button secondary show-more"
+              onClick={() => setShownCount((n) => n + EVENT_STEP)}
+            >
+              もっと見る（あと {(timeGroups.length - shownCount).toLocaleString()} 個）
+            </button>
+          )}
+        </>
       )}
     </>
   )

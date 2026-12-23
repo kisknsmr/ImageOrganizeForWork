@@ -30,9 +30,6 @@ export function TinyFilesPage() {
   const items = tiny.data?.items ?? []
 
   const clearSelection = () => setSelectedIds([])
-  const toggle = (id: number) => {
-    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
-  }
   const trash = useTrash(clearSelection)
   const busy = trash.isPending
 
@@ -106,13 +103,15 @@ export function TinyFilesPage() {
             items={items}
             view={view}
             selectedIds={selectedIds}
-            onToggle={toggle}
+            onSelect={setSelectedIds}
             onPreview={setPreviewItem}
             meta={(item) => (
               <span title={item.path}>
-                {formatFileSize(item.size)} · {shortFolder(parentFolder(item.path))}
+                {formatFileSize(item.size)}
+                {view.mode === 'grid' && ` · ${shortFolder(parentFolder(item.path))}`}
               </span>
             )}
+            place={(item) => shortFolder(parentFolder(item.path))}
             disabled={busy}
           />
           <PaneResizer

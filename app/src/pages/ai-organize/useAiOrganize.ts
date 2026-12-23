@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { useJobStatus } from '../../components/useJobStatus'
 import { getApiErrorMessage, useToast } from '../../components/useToast'
-import type { AiDiscoveredCategory, OrganizeGroup } from '../../types'
+import type { AiDiscoveredCategory, OrganizeGroup, OrganizeUnit } from '../../types'
 
 export type OrganizeTab = 'ai' | 'cross' | 'time'
 
@@ -28,7 +28,10 @@ export function useAiOrganize() {
   const [showAddConcept, setShowAddConcept] = useState(false)
 
   // --- 既存: 日時イベントまとめ state ---
+  const [timeUnit, setTimeUnit] = useState<OrganizeUnit>('day')
   const [gapHours, setGapHours] = useState(6)
+  // 表示する年（'' はすべて）。選んだ年のイベントだけを、数え・動かす
+  const [timeYear, setTimeYear] = useState('')
   const [minGroupSize, setMinGroupSize] = useState(2)
   const [timeDestInput, setTimeDestInput] = useState<string | null>(null)
   const [timeNames, setTimeNames] = useState<Record<string, string>>({})
@@ -186,13 +189,22 @@ export function useAiOrganize() {
     enabled: tab === 'time',
   })
   const timePreview = useQuery({
-    queryKey: ['organize-preview', gapHours, minGroupSize],
-    queryFn: () => api.organizePreview(gapHours, minGroupSize, 8),
+    queryKey: ['organize-preview', timeUnit, timeUnit === 'gap' ? gapHours : null, minGroupSize],
+    queryFn: () => api.organizePreview(timeUnit, gapHours, minGroupSize, 8),
     enabled: tab === 'time',
     placeholderData: keepPreviousData,
   })
-  const timeGroups = useMemo(() => timePreview.data?.groups ?? [], [timePreview.data])
-  const isTimeIncluded = (g: OrganizeGroup) => timeIncluded[g.id] ?? g.start_time != null
+  const allTimeGroups = useMemo(() => timePreview.data?.groups ?? [], [timePreview.data])
+  const timeYears = useMemo(
+    () => [...new Set(allTimeGroups.flatMap((g) => g.start_time?.slice(0, 4) ?? []))],
+    [allTimeGroups],
+  )
+  const timeGroups = useMemo(
+    () => (timeYear ? allTimeGroups.filter((g) => g.start_time?.startsWith(timeYear)) : allTimeGroups),
+    [allTimeGroups, timeYear],
+  )
+  // 何もしなければ 1 つも選ばない。選んだイベントだけを動かす
+  const isTimeIncluded = (g: OrganizeGroup) => timeIncluded[g.id] === true
   const timeDestRoot =
     timeDestInput ?? (settings.data?.root_path ? `${settings.data.root_path}\\イベント別` : '')
   const selectedTimeGroups = timeGroups.filter(isTimeIncluded)
@@ -253,6 +265,11 @@ export function useAiOrganize() {
     setNewConceptPrompt,
     showAddConcept,
     setShowAddConcept,
+    timeUnit,
+    setTimeUnit,
+    timeYear,
+    setTimeYear,
+    timeYears,
     gapHours,
     setGapHours,
     minGroupSize,

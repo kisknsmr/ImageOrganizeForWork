@@ -11,7 +11,11 @@ export type OrganizeGroup = {
   items: FileItem[]
 }
 
+/** まとめ方。day は 1 日ごと、gap は写真のない時間が続いたら分ける */
+export type OrganizeUnit = 'day' | 'gap'
+
 export type OrganizePreview = {
+  unit: OrganizeUnit
   gap_hours: number
   min_group_size: number
   groups: OrganizeGroup[]

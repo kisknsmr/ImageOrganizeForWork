@@ -14,6 +14,7 @@ import { ViewMenu } from '../components/ViewMenu'
 import { getApiErrorMessage, useToast } from '../components/useToast'
 import { useFitPageSize } from '../hooks/useFitPageSize'
 import { usePageSize } from '../hooks/usePageSize'
+import { useRangeSelect, withShift } from '../hooks/useRangeSelect'
 import { useResizablePane } from '../hooks/useResizablePane'
 import { useViewMode } from '../hooks/useViewMode'
 import type {
@@ -265,8 +266,19 @@ export function CategoryReviewPage() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [activeItem, busy, goPrev, goNext, cancelFilesMutation])
 
-  const toggleChecked = (id: number) => {
-    setCheckedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+  const range = useRangeSelect(
+    items.map((it) => it.id),
+    validCheckedIds,
+    setCheckedIds,
+  )
+  /** ふつうに押すと大きく見る。Ctrl は 1 枚ずつ、Shift は前に押した写真からまとめて選ぶ */
+  const press = (id: number, e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) => {
+    if ((e.ctrlKey || e.metaKey || e.shiftKey) && !busy) {
+      range.pick(id, e.shiftKey)
+    } else {
+      range.startFrom(id)
+      setPreviewId(id)
+    }
   }
 
   const handleCancelFolder = () => {
@@ -601,17 +613,11 @@ export function CategoryReviewPage() {
                       role="button"
                       tabIndex={0}
                       className={`thumb-item review-card ${isChecked ? 'selected' : ''} ${isPreviewing ? 'is-previewing' : ''}`}
-                      onClick={(e) => {
-                        if (e.ctrlKey || e.metaKey || e.shiftKey) {
-                          toggleChecked(item.id)
-                        } else {
-                          setPreviewId(item.id)
-                        }
-                      }}
+                      onClick={(e) => press(item.id, e)}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
+                        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                           e.preventDefault()
-                          setPreviewId(item.id)
+                          press(item.id, e)
                         }
                       }}
                     >
@@ -625,7 +631,7 @@ export function CategoryReviewPage() {
                             type="checkbox"
                             checked={isChecked}
                             disabled={busy}
-                            onChange={() => toggleChecked(item.id)}
+                            onChange={(e) => range.pick(item.id, withShift(e))}
                           />
                         </label>
                         {item.is_link && (

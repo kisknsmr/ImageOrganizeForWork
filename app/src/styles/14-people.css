@@ -104,3 +104,38 @@
   border-color: var(--amber);
   box-shadow: 0 0 0 1px rgba(232, 163, 61, 0.45), var(--md-elevation-3);
 }
+
+/* リスト表示。前に付く記号は全員同じなので省き、名前の欄を広く取る */
+.card-rows > .person-card {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.card-rows .person-top {
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-items: center;
+}
+
+.card-rows .person-avatar-wrap,
+.card-rows .person-avatar {
+  width: 42px;
+  height: 42px;
+}
+
+.card-rows .person-info {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.card-rows .person-card .ai-prefix-pill {
+  display: none;
+}
+
+.card-rows .person-card .ai-cat-name-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.card-rows .person-act-btn {
+  width: auto;
+}

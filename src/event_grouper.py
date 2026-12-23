@@ -38,69 +38,53 @@ class EventGrouper:
                 'ai_label': None
             }
         """
-        if not files:
-            return []
-
-        no_date_files = []
-        sorted_files = sorted(files, key=lambda x: x.get('timestamp') or 0)
-        
-        events = []
-        current_event = []
-        last_time = None
-        
         gap_seconds = gap_hours * 3600
-
-        for file_data in sorted_files:
-            ts = file_data.get('timestamp')
-            
-            if not ts:
-                no_date_files.append(file_data)
-                continue
-
-            # Convert to datetime if float/int
-            try:
-                dt = datetime.datetime.fromtimestamp(ts)
-            except (ValueError, TypeError, OSError):
-                no_date_files.append(file_data)
-                continue
-            except Exception as e:
-                logger.warning("Unexpected error converting timestamp for file %s: %s", file_data.get('path', 'unknown'), e)
-                no_date_files.append(file_data)
-                continue
-
-            if last_time is None:
-                current_event.append(file_data)
-                last_time = ts
-                continue
-
-            # Check gap
-            if (ts - last_time) > gap_seconds:
-                # Close current event
-                if current_event:
-                    events.append(self._finalize_event(current_event))
-                current_event = [file_data]
-            else:
-                current_event.append(file_data)
-            
+        dated, undated = self._split_by_date_known(files)
+        buckets = []
+        last_time = None
+        for file_data, _dt in dated:
+            ts = file_data['timestamp']
+            if last_time is None or (ts - last_time) > gap_seconds:
+                buckets.append([])
+            buckets[-1].append(file_data)
             last_time = ts
+        return self._to_events(buckets, undated)
 
-        # Close final event
-        if current_event:
-            events.append(self._finalize_event(current_event))
-            
-        # Handle no-date files (put them in a separate "Unknown Date" group or multiple)
-        if no_date_files:
+    def group_by_day(self, files):
+        """1日ごと（0時〜24時）にまとめる。戻り値の形は group_by_time と同じ。"""
+        dated, undated = self._split_by_date_known(files)
+        by_day = {}
+        for file_data, dt in dated:
+            by_day.setdefault(dt.date(), []).append(file_data)
+        return self._to_events(by_day.values(), undated)
+
+    def _split_by_date_known(self, files):
+        """日時の順に並べ、(写真, 日時) の一覧と、日時が分からない写真の一覧に分ける。"""
+        dated = []
+        undated = []
+        for file_data in sorted(files, key=lambda x: x.get('timestamp') or 0):
+            ts = file_data.get('timestamp')
+            if not ts:
+                undated.append(file_data)
+                continue
+            try:
+                dated.append((file_data, datetime.datetime.fromtimestamp(ts)))
+            except (ValueError, TypeError, OSError, OverflowError):
+                undated.append(file_data)
+        return dated, undated
+
+    def _to_events(self, buckets, undated):
+        """まとまりをイベントの形にして、新しい順に並べる。日時不明の写真は最後に 1 つにまとめる。"""
+        events = [self._finalize_event(bucket) for bucket in buckets]
+        if undated:
             events.append({
                 'start_time': None,
                 'end_time': None,
-                'files': no_date_files,
-                'count': len(no_date_files),
+                'files': undated,
+                'count': len(undated),
                 'suggested_name': "日付不明"
             })
-            
-        # Sort events by date descending (newest first)
         events.sort(key=lambda x: x['start_time'].timestamp() if x['start_time'] else 0, reverse=True)
-        
         return events
 
     def _finalize_event(self, file_list):

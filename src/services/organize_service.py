@@ -56,9 +56,12 @@ def build_time_groups(
     gap_hours: float = 6.0,
     min_group_size: int = 1,
     max_items_per_group: int = 8,
+    unit: str = "gap",
 ) -> list[dict]:
     """
-    撮影時刻（mtime）ベースでイベントグループを構築して JSON 化可能な形で返す。
+    撮影日時でイベントグループを構築して JSON 化可能な形で返す。
+
+    unit="day" は 1 日ごと、"gap" は gap_hours 以上あいたら別のイベントにする。
 
     Returns:
         [{ id, suggested_name, start_time, end_time, count, file_ids, items }, ...]
@@ -66,7 +69,10 @@ def build_time_groups(
     """
     files = db.get_all_files_with_info()
     grouper = EventGrouper(db)
-    events = grouper.group_by_time(files, gap_hours=gap_hours)
+    if unit == "day":
+        events = grouper.group_by_day(files)
+    else:
+        events = grouper.group_by_time(files, gap_hours=gap_hours)
 
     groups: list[dict] = []
     for event in events:

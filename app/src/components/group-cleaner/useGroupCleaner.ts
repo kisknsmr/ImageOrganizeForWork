@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
+import { useRangeSelect } from '../../hooks/useRangeSelect'
 import type { PhotoGroup } from '../../types'
 import { refreshPhotoQueries } from '../../utils/photoQueries'
 import { getApiErrorMessage, useToast } from '../useToast'
@@ -157,14 +158,12 @@ export function useGroupCleaner(name: string, queryKey: QueryKey, groups: PhotoG
     },
   })
 
-  /** 「残す」と「捨てる」を切り替える */
-  const toggle = (id: number) => {
-    if (!current) return
-    setMarks((prev) => {
-      const ids = prev?.groupId === current.id ? prev.ids : defaultDiscard(current)
-      return { groupId: current.id, ids: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id] }
-    })
-  }
+  /** 「残す」と「捨てる」を切り替える。Shift つきなら、前に押した写真から今の写真までを揃える */
+  const { pick: toggle } = useRangeSelect(
+    current?.items.map((item) => item.id) ?? [],
+    discardIds,
+    (ids) => current && setMarks({ groupId: current.id, ids }),
+  )
 
   /** 「捨てる」の写真をゴミ箱へ送り、次の組へ進む */
   const discard = () => {

@@ -19,7 +19,7 @@ import { useResizablePane } from '../hooks/useResizablePane'
 import { useTrash } from '../hooks/useTrash'
 import { useViewMode } from '../hooks/useViewMode'
 import type { FileItem } from '../types'
-import { formatDate, formatFileSize } from '../utils/format'
+import { formatDate, formatFileSize, parentFolder, shortFolder } from '../utils/format'
 
 export function ManualSortPage() {
   const view = useViewMode('manual-sort')
@@ -45,9 +45,6 @@ export function ManualSortPage() {
   if (files.isSuccess && !files.isPlaceholderData && page > totalPages) setPage(totalPages)
 
   const clearSelection = () => setSelectedIds([])
-  const toggle = (id: number) => {
-    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
-  }
   const goTo = (next: number) => {
     setPage(next)
     clearSelection()
@@ -138,9 +135,10 @@ export function ManualSortPage() {
             items={items}
             view={view}
             selectedIds={selectedIds}
-            onToggle={toggle}
+            onSelect={setSelectedIds}
             onPreview={setPreviewItem}
             meta={(item) => `${formatDate(item.mtime)} · ${formatFileSize(item.size)}`}
+            place={(item) => shortFolder(parentFolder(item.path))}
             onDragStart={onDragStart}
             disabled={busy}
           />

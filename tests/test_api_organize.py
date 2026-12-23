@@ -80,6 +80,20 @@ class TestOrganizeApi(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual(len(res.json()["groups"]), 1)
 
+    def test_preview_by_day(self):
+        self._insert("a.jpg", BASE_TS)
+        self._insert("b.jpg", BASE_TS + HOUR)
+        self._insert("c.jpg", BASE_TS + 24 * HOUR)
+        # 間隔の設定（168 時間）は、1日ごとのときは使わない
+        res = self.client.get("/api/organize/preview", params={"unit": "day", "gap_hours": 168})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(sorted(g["count"] for g in res.json()["groups"]), [1, 2])
+        self.assertEqual(res.json()["unit"], "day")
+
+    def test_preview_unknown_unit_is_rejected(self):
+        res = self.client.get("/api/organize/preview", params={"unit": "week"})
+        self.assertEqual(res.status_code, 422)
+
     def test_preview_validation(self):
         res = self.client.get("/api/organize/preview", params={"gap_hours": 0})
         self.assertEqual(res.status_code, 422)

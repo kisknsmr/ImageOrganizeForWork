@@ -14,10 +14,11 @@ import { useDraggableFiles } from '../hooks/useDraggableFiles'
 import { useFitPageSize } from '../hooks/useFitPageSize'
 import { useMoveToFolder } from '../hooks/useMoveToFolder'
 import { usePageSize } from '../hooks/usePageSize'
+import { RANGE_HINT, useRangeSelect } from '../hooks/useRangeSelect'
 import { useResizablePane } from '../hooks/useResizablePane'
 import { useViewMode } from '../hooks/useViewMode'
 import type { FileItem } from '../types'
-import { formatDate, formatFileSize } from '../utils/format'
+import { formatDate, formatFileSize, parentFolder, shortFolder } from '../utils/format'
 
 type FilterKind = 'all' | 'none' | 'keep' | 'discard' | 'skip'
 
@@ -86,10 +87,6 @@ export function GalleryPage() {
 
   const onDragStart = useDraggableFiles(selectedIds)
 
-  const toggleSelected = (id: number) => {
-    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
-  }
-
   const rawItems = useMemo(() => files.data?.items ?? [], [files.data?.items])
   const needle = search.trim().toLowerCase()
   const items = useMemo(() => {
@@ -99,6 +96,21 @@ export function GalleryPage() {
         item.filename.toLowerCase().includes(needle) || item.path.toLowerCase().includes(needle),
     )
   }, [rawItems, needle])
+
+  const range = useRangeSelect(
+    items.map((item) => item.id),
+    selectedIds,
+    setSelectedIds,
+  )
+  /** ふつうに押すと大きく見る。Ctrl は 1 枚ずつ、Shift は前に押した写真からまとめて選ぶ */
+  const press = (item: FileItem, e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) {
+      range.pick(item.id, e.shiftKey)
+    } else {
+      range.startFrom(item.id)
+      setSelected(item)
+    }
+  }
 
   return (
     <section className="page wide">
@@ -128,7 +140,7 @@ export function GalleryPage() {
               </button>
             ))}
           </div>
-          <span className="muted gallery-count">
+          <span className="muted gallery-count" title={RANGE_HINT}>
             {selectedIds.length > 0 ? (
               <>
                 {selectedIds.length} 枚を選択中
@@ -194,17 +206,12 @@ export function GalleryPage() {
                     className={`thumb-item gallery-card ${isSelected ? 'selected' : ''}`}
                     draggable
                     onDragStart={onDragStart(item.id)}
-                    onClick={(e) => {
-                      if (e.ctrlKey || e.metaKey || e.shiftKey) {
-                        toggleSelected(item.id)
-                      } else {
-                        setSelected(item)
-                      }
-                    }}
+                    aria-pressed={isSelected}
+                    onClick={(e) => press(item, e)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
+                      if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                         e.preventDefault()
-                        setSelected(item)
+                        press(item, e)
                       }
                     }}
                   >
@@ -241,7 +248,12 @@ export function GalleryPage() {
                         </button>
                       </div>
                     </div>
-                    <span>{item.filename}</span>
+                    <span title={item.filename}>
+                      {item.filename}
+                      {view.mode === 'list' && (
+                        <small title={item.path}>{shortFolder(parentFolder(item.path))}</small>
+                      )}
+                    </span>
                     <p className="thumb-meta">
                       {formatDate(item.mtime)} · {formatFileSize(item.size)}
                     </p>

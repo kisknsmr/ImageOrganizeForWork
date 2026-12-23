@@ -229,9 +229,13 @@
   white-space: nowrap;
 }
 
-/* 並べ方・大きさ・枚数をしまっておくメニュー */
+/* カード／リストの切り替えと、大きさ・枚数をしまっておくメニュー */
 .view-menu {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .view-menu-panel {
@@ -248,10 +252,6 @@
   background: var(--raised);
   border: 1px solid var(--line-strong);
   box-shadow: var(--md-elevation-3);
-}
-
-.view-menu-panel .view-controls {
-  flex-wrap: nowrap;
 }
 
 /* ページ送り（‹ 1 / 24 ›） */

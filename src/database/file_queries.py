@@ -157,12 +157,19 @@ class FileQueriesMixin(DatabaseBase):
         """
         (id, path, timestamp) の一覧を撮影時刻順で返す。
 
+        timestamp は撮影日時。まだ読み取っていない写真だけ、ファイルの更新日時を使う
+        （更新日時はコピーや移動で変わるため、撮った日とずれることがある）。
+
         既定では現在の root_path 配下のみ。スマート整理は実ファイルを移動するため、
         過去に別フォルダをスキャンした行を巻き込むと他ライブラリのファイルまで動いてしまう。
         """
         root_path = self.get_setting("root_path") if scoped_to_root else None
         with self.lock:
-            rows = self.conn.execute("SELECT id, path, mtime FROM files WHERE status != 'trash' ORDER BY mtime ASC").fetchall()
+            rows = self.conn.execute(
+                """SELECT f.id, f.path, COALESCE(NULLIF(x.taken_at, 0), f.mtime) AS taken
+                   FROM files f LEFT JOIN file_exif x ON x.file_id = f.id
+                   WHERE f.status != 'trash' ORDER BY taken ASC"""
+            ).fetchall()
         return [{'id': r[0], 'path': r[1], 'timestamp': r[2]} for r in rows
                 if not root_path or path_under_root(r[1], root_path)]
 

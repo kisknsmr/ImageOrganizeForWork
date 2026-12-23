@@ -63,9 +63,6 @@ export function TrashPage() {
   })
 
   const clearSelection = () => setSelectedIds([])
-  const toggle = (id: number) => {
-    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
-  }
   const goTo = (next: number) => {
     setPage(next)
     clearSelection()
@@ -252,7 +249,7 @@ export function TrashPage() {
             items={items}
             view={view}
             selectedIds={selectedIds}
-            onToggle={toggle}
+            onSelect={setSelectedIds}
             onPreview={setPreviewItem}
             meta={(item) =>
               item.trashed_from ? (

@@ -86,6 +86,8 @@
   cursor: pointer;
   overflow: hidden;
   min-width: 0;
+  /* Shift を押しながら選ぶとき、文字が青く反転しないようにする */
+  user-select: none;
   transition:
     background-color var(--md-duration-short) var(--md-ease-standard),
     border-color var(--md-duration-short) var(--md-ease-standard),
@@ -247,16 +249,17 @@
 
 .thumb-list .thumb-item {
   display: grid;
-  grid-template-columns: 52px minmax(0, 1fr) auto;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  padding: 6px 12px;
-  height: 64px;
+  padding: 4px 12px;
+  /* 間隔 4px と合わせて useFitPageSize.ts の LIST_ROW_H と揃える */
+  height: 52px;
 }
 
 .thumb-list .thumb-media {
-  width: 50px;
-  height: 50px;
+  width: 42px;
+  height: 42px;
 }
 
 .thumb-list .quick-actions {
@@ -264,7 +267,7 @@
 }
 
 .thumb-list .thumb-item.checkbox-card {
-  grid-template-columns: 24px 50px minmax(0, 1fr) auto;
+  grid-template-columns: 22px 42px minmax(0, 1fr) auto;
 }
 
 .thumb-list .thumb-item.checkbox-card input[type='checkbox'] {
@@ -272,13 +275,24 @@
 }
 
 .thumb-list .thumb-item img {
-  width: 50px;
-  height: 50px;
+  width: 42px;
+  height: 42px;
   object-fit: contain;
 }
 
 .thumb-list .thumb-item > span {
-  font-size: 0.9rem;
+  height: auto;
+  font-size: 0.88rem;
+}
+
+.thumb-list .thumb-item > span > small {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 400;
+  line-height: 1.05rem;
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .thumb-list .thumb-item .thumb-meta {

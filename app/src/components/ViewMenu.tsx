@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { PageSizeSetting } from '../hooks/usePageSize'
 import type { useViewMode } from '../hooks/useViewMode'
 import { PageSizeSelect } from './PageSizeSelect'
-import { ViewControls } from './ViewControls'
+import { SizeControl } from './ViewControls'
+import { ViewModeToggle } from './ViewModeToggle'
 
 type ViewMenuProps = {
   view: ReturnType<typeof useViewMode>
@@ -14,10 +15,11 @@ type ViewMenuProps = {
   }
 }
 
-/** 並べ方・写真の大きさ・1 ページの枚数。たまにしか変えないので、ボタン 1 つにしまっておく */
+/** カード／リストの切り替えと、たまにしか変えない設定（写真の大きさ・1 ページの枚数）をしまうボタン */
 export function ViewMenu({ view, pageSize }: ViewMenuProps) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
+  const hasSettings = view.mode === 'grid' || pageSize != null
 
   useEffect(() => {
     if (!open) return
@@ -37,25 +39,20 @@ export function ViewMenu({ view, pageSize }: ViewMenuProps) {
 
   return (
     <div className="view-menu" ref={rootRef}>
+      <ViewModeToggle mode={view.mode} onChange={view.setMode} />
       <button
         type="button"
         className={`button ghost ${open ? 'active' : ''}`}
         aria-expanded={open}
+        disabled={!hasSettings}
         onClick={() => setOpen((v) => !v)}
-        title="並べ方と写真の大きさを変えます"
+        title={hasSettings ? '写真の大きさなどを変えます' : 'リスト表示では、変えられる設定がありません'}
       >
         表示
       </button>
-      {open && (
+      {open && hasSettings && (
         <div className="view-menu-panel" role="group" aria-label="表示の設定">
-          <ViewControls
-            mode={view.mode}
-            size={view.size}
-            sizeMin={view.sizeMin}
-            sizeMax={view.sizeMax}
-            onModeChange={view.setMode}
-            onSizeChange={view.setSize}
-          />
+          {view.mode === 'grid' && <SizeControl view={view} />}
           {pageSize && (
             <PageSizeSelect
               value={pageSize.setting}

@@ -22,6 +22,7 @@ import { useResizablePane } from '../hooks/useResizablePane'
 import { useTrash } from '../hooks/useTrash'
 import { useViewMode } from '../hooks/useViewMode'
 import type { FileItem } from '../types'
+import { parentFolder, shortFolder } from '../utils/format'
 
 export function BlurryPage() {
   const view = useViewMode('blurry')
@@ -51,9 +52,6 @@ export function BlurryPage() {
   const items = all.slice((currentPage - 1) * pageSize, currentPage * pageSize)
 
   const clearSelection = () => setSelectedIds([])
-  const toggle = (id: number) => {
-    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
-  }
   const goTo = (next: number) => {
     setPage(next)
     clearSelection()
@@ -154,9 +152,10 @@ export function BlurryPage() {
             items={items}
             view={view}
             selectedIds={selectedIds}
-            onToggle={toggle}
+            onSelect={setSelectedIds}
             onPreview={setPreviewItem}
             meta={(item) => `くっきり度 ${typeof item.blur_score === 'number' ? Math.round(item.blur_score) : '-'}`}
+            place={(item) => shortFolder(parentFolder(item.path))}
             onDragStart={onDragStart}
             disabled={busy}
           />

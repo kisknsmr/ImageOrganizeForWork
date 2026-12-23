@@ -213,15 +213,19 @@
   color: var(--md-on-error);
 }
 
+/* リスト表示では、小さい写真に重ならないようチェックを左に出す */
 .thumb-list .review-card {
-  grid-template-columns: 52px minmax(0, 1fr) auto;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
+}
+
+.thumb-list .review-card .thumb-media {
+  margin-left: 34px;
+  overflow: visible;
 }
 
 .thumb-list .review-card-check {
-  top: 4px;
-  left: 4px;
-  width: 20px;
-  height: 20px;
+  top: 9px;
+  left: -34px;
 }
 
 .thumb-list .review-quick-undo {

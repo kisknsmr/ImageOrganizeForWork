@@ -1,7 +1,8 @@
 import { JobControls } from '../JobControls'
 import { Spinner } from '../Spinner'
 import { isTauri } from '../../utils/env'
-import { cleanFolderPath, pickFolderDialog } from '../../utils/folderDialog'
+import { pickFolderDialog } from '../../utils/folderDialog'
+import { FolderSelect } from './FolderSelect'
 import type { CrossEventVM } from './useCrossEvent'
 
 export function FolderStep({ vm }: { vm: CrossEventVM }) {
@@ -20,27 +21,59 @@ export function FolderStep({ vm }: { vm: CrossEventVM }) {
     busy,
     exifPct,
   } = vm
-  const aiFolders = folders.filter((f) => f.is_ai_folder !== false)
-  const regularFolders = folders.filter((f) => f.is_ai_folder === false)
+  const chooseFolder = (path: string) => {
+    setSelectedFolder(path)
+    setCheckedEvents({})
+  }
   const needExifWarning = Boolean(exifStats && exifStats.pending > 0 && !isCrossJob)
 
   return (
     <>
       <article className="card ai-embed-card">
-        <div className="ai-embed-top">
-          <div className="ai-embed-info">
-            <span className="status-chip">
-              <span className="status-dot" />
-              撮影日時 × GPS クロス分類
-            </span>
-            {exifStats && (
-              <span className="ai-embed-stat">
-                EXIF キャッシュ: <b>{exifStats.scanned.toLocaleString()}</b> /{' '}
-                {exifStats.total.toLocaleString()} 件（{exifPct}% · GPS あり{' '}
-                {exifStats.with_gps.toLocaleString()} 件）
-              </span>
-            )}
+        <div className="ctrl-field">
+          <span className="ctrl-field-label">深掘りするフォルダ</span>
+          <div className="path-action-row">
+            <FolderSelect
+              folders={folders}
+              value={activeFolder}
+              onChange={chooseFolder}
+              disabled={busy}
+            />
+            <div className="path-action-btns">
+              {isTauri && (
+                <button
+                  type="button"
+                  className="button ghost btn-fixed-sm"
+                  disabled={busy}
+                  title="一覧に無いフォルダを、Windows の画面から選びます"
+                  onClick={async () => {
+                    const picked = await pickFolderDialog(activeFolder)
+                    if (picked) chooseFolder(picked)
+                  }}
+                >
+                  参照...
+                </button>
+              )}
+              <button
+                type="button"
+                className="button ghost btn-fixed-sm"
+                disabled={!activeFolder.trim()}
+                title="このフォルダをエクスプローラーで開きます"
+                onClick={() => openInExplorer(activeFolder)}
+              >
+                開く
+              </button>
+            </div>
           </div>
+        </div>
+
+        <div className="ai-embed-top">
+          {exifStats && (
+            <p className="muted cross-exif-line">
+              撮影日時を読み取り済み {exifStats.scanned.toLocaleString()} /{' '}
+              {exifStats.total.toLocaleString()} 枚（うち位置情報あり {exifStats.with_gps.toLocaleString()} 枚）
+            </p>
+          )}
 
           <div className="row">
             {isCrossJob ? (
@@ -90,110 +123,6 @@ export function FolderStep({ vm }: { vm: CrossEventVM }) {
             )}
           </div>
         )}
-
-        {/* 対象フォルダのクイック切替チップ（AI 分類済み / AI 未分類フォルダの両対応） */}
-        {folders.length > 0 && (
-          <div className="cross-folder-groups">
-            {aiFolders.length > 0 && (
-              <div className="cross-folder-group">
-                <span className="cross-folder-group-label">AI 分類済みフォルダ</span>
-                <div className="cross-folder-chips" role="group" aria-label="AI 分類済みフォルダから選択">
-                  {aiFolders.map((f) => {
-                    const active = activeFolder.toLowerCase() === f.path.toLowerCase()
-                    return (
-                      <button
-                        key={f.path}
-                        type="button"
-                        className={`fchip ${active ? 'active' : ''}`}
-                        disabled={busy}
-                        onClick={() => {
-                          setSelectedFolder(f.path)
-                          setCheckedEvents({})
-                        }}
-                        title={f.path}
-                      >
-                        {f.name}
-                        <span className="muted" style={{ marginLeft: 6, fontSize: 11 }}>
-                          {f.file_count.toLocaleString()} 枚
-                          {f.sub_event_count > 0 ? ` · 済${f.sub_event_count}` : ''}
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-
-            {regularFolders.length > 0 && (
-              <div className="cross-folder-group">
-                <span className="cross-folder-group-label">AI 未分類フォルダ</span>
-                <div className="cross-folder-chips" role="group" aria-label="AI 未分類フォルダから選択">
-                  {regularFolders.map((f) => {
-                    const active = activeFolder.toLowerCase() === f.path.toLowerCase()
-                    return (
-                      <button
-                        key={f.path}
-                        type="button"
-                        className={`fchip ${active ? 'active' : ''}`}
-                        disabled={busy}
-                        onClick={() => {
-                          setSelectedFolder(f.path)
-                          setCheckedEvents({})
-                        }}
-                        title={f.path}
-                      >
-                        {f.name}
-                        <span className="muted" style={{ marginLeft: 6, fontSize: 11 }}>
-                          {f.file_count.toLocaleString()} 枚
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        <div className="path-action-row">
-          <input
-            type="text"
-            className="input"
-            value={activeFolder}
-            disabled={busy}
-            placeholder="深掘りするフォルダを選択（AI 分類済みフォルダ・AI 未分類フォルダどちらも指定可能）"
-            onChange={(e) => {
-              setSelectedFolder(cleanFolderPath(e.target.value))
-              setCheckedEvents({})
-            }}
-          />
-          <div className="path-action-btns">
-            {isTauri && (
-              <button
-                type="button"
-                className="button ghost btn-fixed-sm"
-                disabled={busy}
-                onClick={async () => {
-                  const picked = await pickFolderDialog(activeFolder)
-                  if (picked) {
-                    setSelectedFolder(picked)
-                    setCheckedEvents({})
-                  }
-                }}
-              >
-                参照...
-              </button>
-            )}
-            <button
-              type="button"
-              className="button ghost btn-fixed-sm"
-              disabled={!activeFolder.trim()}
-              onClick={() => openInExplorer(activeFolder)}
-            >
-              開く
-            </button>
-          </div>
-        </div>
       </article>
     </>
   )

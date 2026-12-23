@@ -1,7 +1,12 @@
+import { CardListBar } from '../../components/CardListBar'
+import { MorePhotos } from '../../components/GroupViewer'
+import { MiniThumbs } from '../../components/MiniThumbs'
 import { usePhotoPreview } from '../../components/photoPreviewStore'
 import { Thumb } from '../../components/Thumb'
 import { QueryState } from '../../components/QueryState'
 import { Spinner } from '../../components/Spinner'
+import { toFlags, useRangeSelect, withShift } from '../../hooks/useRangeSelect'
+import { useViewMode } from '../../hooks/useViewMode'
 import type { AiDiscoveredCategory, PreviewTarget } from '../../types'
 import type { AiOrganizeVM } from './useAiOrganize'
 
@@ -37,6 +42,13 @@ export function CategoryGridStep({ vm }: { vm: AiOrganizeVM }) {
     runAiApply,
     busy,
   } = vm
+  const view = useViewMode('ai-categories')
+  const order = categories.map((cat) => cat.id)
+  const range = useRangeSelect(
+    order,
+    categories.filter(isAiIncluded).map((cat) => cat.id),
+    (ids) => setAiIncluded((prev) => ({ ...prev, ...toFlags(order, ids) })),
+  )
   return (
     <>
       {aiCaps.isPending && !aiCaps.data ? (
@@ -112,7 +124,10 @@ export function CategoryGridStep({ vm }: { vm: AiOrganizeVM }) {
           )}
 
           {categories.length > 0 && (
-            <div className="ai-category-grid">
+            <CardListBar view={view}>{categories.length.toLocaleString()} 個のフォルダ候補</CardListBar>
+          )}
+          {categories.length > 0 && (
+            <div className={view.mode === 'grid' ? 'ai-category-grid' : 'card-rows'}>
               {categories.map((cat) => {
                 const checked = isAiIncluded(cat)
                 const isMovingThis =
@@ -130,9 +145,7 @@ export function CategoryGridStep({ vm }: { vm: AiOrganizeVM }) {
                           type="checkbox"
                           checked={checked}
                           disabled={busy}
-                          onChange={(e) =>
-                            setAiIncluded((prev) => ({ ...prev, [cat.id]: e.target.checked }))
-                          }
+                          onChange={(e) => range.pick(cat.id, withShift(e))}
                         />
                         <span className={`ai-badge ${badge.cls}`}>{badge.label}</span>
                       </label>
@@ -172,46 +185,20 @@ export function CategoryGridStep({ vm }: { vm: AiOrganizeVM }) {
                       </button>
                     </div>
 
-                    {(() => {
-                      const hasMore = cat.count > 8
-                      const shown = cat.items.slice(0, hasMore ? 7 : 8)
-                      const remain = cat.count - shown.length
-                      const emptyCount = Math.max(0, 8 - shown.length - (remain > 0 ? 1 : 0))
-                      const previewList: PreviewTarget[] = cat.items.map((it) => ({
+                    <MiniThumbs
+                      targets={cat.items.map((it) => ({
                         id: it.id,
                         filename: it.filename,
                         path: it.path,
                         contextLabel: `${aiPrefix}${displayName}`,
                         contextBadge: `スコア ${it.score.toFixed(2)}`,
-                      }))
-                      return (
-                        <div className="ai-cat-thumbs">
-                          {shown.map((item, idx) => (
-                            <button
-                              key={item.id}
-                              type="button"
-                              className={`ai-mini-thumb ai-mini-thumb-btn ${activeItem?.id === item.id ? 'is-previewing' : ''}`}
-                              title={`${item.filename} (score: ${item.score.toFixed(3)}) — クリックで右ペインに表示`}
-                              onClick={() =>
-                                openPreview(previewList[idx], {
-                                  items: previewList,
-                                  groupTitle: `${aiPrefix}${displayName}（${cat.count.toLocaleString()} 枚）`,
-                                })
-                              }
-                            >
-                              <Thumb id={item.id} alt={item.filename} compact />
-                              <span className="ai-mini-score">{item.score.toFixed(2)}</span>
-                            </button>
-                          ))}
-                          {remain > 0 && (
-                            <div className="ai-mini-more">+{remain.toLocaleString()}</div>
-                          )}
-                          {Array.from({ length: emptyCount }).map((_, idx) => (
-                            <div key={`empty-${idx}`} className="ai-mini-empty" aria-hidden="true" />
-                          ))}
-                        </div>
-                      )
-                    })()}
+                      }))}
+                      total={cat.count}
+                      allIds={cat.file_ids}
+                      slots={view.mode === 'grid' ? 8 : 5}
+                      groupTitle={`${aiPrefix}${displayName}（${cat.count.toLocaleString()} 枚）`}
+                      corner={(idx) => cat.items[idx].score.toFixed(2)}
+                    />
                   </article>
                 )
               })}
@@ -256,6 +243,13 @@ export function CategoryGridStep({ vm }: { vm: AiOrganizeVM }) {
                         <span className="ai-mini-score">{item.score.toFixed(2)}</span>
                       </button>
                     ))}
+                    {discover.data.unclassified_count > unclsList.length && (
+                      <MorePhotos
+                        remain={discover.data.unclassified_count - unclsList.length}
+                        ids={discover.data.unclassified_ids}
+                        title={`未分類（${discover.data.unclassified_count.toLocaleString()} 枚）`}
+                      />
+                    )}
                   </div>
                 )
               })()}

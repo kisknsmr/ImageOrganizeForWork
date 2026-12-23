@@ -8,6 +8,7 @@ import shutil
 import sys
 import tempfile
 import logging
+from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -118,6 +119,42 @@ class TestBuildTimeGroups(_OrganizeTestBase):
         groups = organize_service.build_time_groups(self.db, gap_hours=6.0)
         all_ids = [fid for g in groups for fid in g["file_ids"]]
         self.assertNotIn(fid_b, all_ids)
+
+
+class TestDayGroups(_OrganizeTestBase):
+    """1日ごとのまとめ"""
+
+    def _at(self, *ymdhm) -> float:
+        return datetime(*ymdhm).timestamp()
+
+    def test_same_day_stays_together_even_with_long_gap(self):
+        self._insert("morning.jpg", self._at(2026, 11, 29, 7, 0))
+        self._insert("night.jpg", self._at(2026, 11, 29, 23, 30))
+        groups = organize_service.build_time_groups(self.db, unit="day")
+        self.assertEqual([(g["suggested_name"], g["count"]) for g in groups], [("2026-11-29", 2)])
+
+    def test_next_day_is_split_even_with_short_gap(self):
+        self._insert("before.jpg", self._at(2026, 11, 29, 23, 50))
+        self._insert("after.jpg", self._at(2026, 11, 30, 0, 10))
+        groups = organize_service.build_time_groups(self.db, unit="day")
+        self.assertEqual([g["suggested_name"] for g in groups], ["2026-11-30", "2026-11-29"])
+
+    def test_uses_taken_date_instead_of_file_date(self):
+        """コピーした日ではなく、撮った日に入れる"""
+        copied = self._at(2026, 11, 20, 12, 0)
+        old = self._insert("old.jpg", copied)
+        self._insert("new.jpg", copied)
+        self.db.save_file_exif_batch([(old, self._at(2024, 10, 2, 9, 0), "exif", None, None)])
+        groups = organize_service.build_time_groups(self.db, unit="day")
+        self.assertEqual([(g["suggested_name"], g["count"]) for g in groups],
+                         [("2026-11-20", 1), ("2024-10-02", 1)])
+
+    def test_photos_inside_a_day_are_in_taken_order(self):
+        late = self._insert("late.jpg", self._at(2026, 11, 29, 8, 0))
+        early = self._insert("early.jpg", self._at(2026, 11, 29, 9, 0))
+        self.db.save_file_exif_batch([(late, self._at(2026, 11, 29, 20, 0), "exif", None, None)])
+        groups = organize_service.build_time_groups(self.db, unit="day")
+        self.assertEqual(groups[0]["file_ids"], [early, late])
 
 
 class TestApplyGroups(_OrganizeTestBase):

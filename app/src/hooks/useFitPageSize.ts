@@ -7,8 +7,8 @@ const CELL_CHROME_H = 56
 const CELL_CHROME_W = 16
 /** グリッドの間隔（--sp-3） */
 const GRID_GAP = 12
-/** リスト表示の 1 行の高さ */
-const LIST_ROW_H = 58
+/** リスト表示の 1 行の高さ（間隔を含む） */
+const LIST_ROW_H = 56
 /** ヘッダー・ツールバー・操作カードが占める概算の高さ */
 const CHROME_H = 260
 

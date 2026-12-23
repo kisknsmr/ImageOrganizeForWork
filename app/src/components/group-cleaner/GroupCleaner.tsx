@@ -115,13 +115,7 @@ export function GroupCleaner({
           {controls}
         </div>
         <div className="toolbar-group">
-          <ViewControls
-            mode="grid"
-            size={view.size}
-            sizeMin={view.sizeMin}
-            sizeMax={view.sizeMax}
-            onSizeChange={view.setSize}
-          />
+          <ViewControls view={view} />
           <button
             type="button"
             className={`button ghost ${showFolderPanel ? 'active' : ''}`}
@@ -152,7 +146,7 @@ export function GroupCleaner({
                 <p className="muted analyze-note cleaner-note">{unverifiedNote}</p>
               )}
               <div
-                className="pick-grid"
+                className={view.mode === 'grid' ? 'pick-grid' : 'pick-list'}
                 style={
                   {
                     ['--thumb-size' as string]: `${view.size}px`,
@@ -168,7 +162,8 @@ export function GroupCleaner({
                     best={item.id === bestId}
                     previewing={i === previewIndex}
                     meta={itemMeta(item)}
-                    onToggle={() => cleaner.toggle(item.id)}
+                    compact={view.mode === 'list'}
+                    onToggle={(shift) => cleaner.toggle(item.id, shift)}
                     onPreview={() => setPreviewId(item.id)}
                     onDragStart={onDragStart(item.id)}
                   />

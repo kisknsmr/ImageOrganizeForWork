@@ -1,7 +1,12 @@
+import { toFlags, useRangeSelect, withShift } from '../../hooks/useRangeSelect'
+import { useViewMode } from '../../hooks/useViewMode'
 import type { PreviewTarget } from '../../types'
+import { CardListBar } from '../CardListBar'
+import { MorePhotos } from '../GroupViewer'
+import { MiniThumbs } from '../MiniThumbs'
 import { usePhotoPreview } from '../photoPreviewStore'
-import { Thumb } from '../Thumb'
 import { QueryState } from '../QueryState'
+import { Thumb } from '../Thumb'
 import type { CrossEventVM } from './useCrossEvent'
 
 function formatTimeSpan(startIso: string | null, endIso: string | null): string {
@@ -35,6 +40,13 @@ export function EventCardsStep({ vm }: { vm: CrossEventVM }) {
     runApply,
     busy,
   } = vm
+  const view = useViewMode('cross-events')
+  const order = visibleEvents.map((ev) => ev.id)
+  const range = useRangeSelect(
+    order,
+    visibleEvents.filter(isEventChecked).map((ev) => ev.id),
+    (ids) => setCheckedEvents((prev) => ({ ...prev, ...toFlags(order, ids) })),
+  )
   return (
     <>
       {!activeFolder.trim() ? (
@@ -96,22 +108,16 @@ export function EventCardsStep({ vm }: { vm: CrossEventVM }) {
 
           {visibleEvents.length > 0 && (
             <>
-              <div className="ai-live-banner">
-                <span className="muted">
-                  <b>{visibleEvents.length}</b> 件のイベントを表示
-                  {hiddenNoCompanionCount > 0 ? `（全 ${events.length} 件中 · 追加候補なし ${hiddenNoCompanionCount} 件を非表示）` : ''}
-                  （対象本体 {previewQuery.data?.anchor_total.toLocaleString()} 枚
-                  {(previewQuery.data?.singletons_count ?? 0) > 0
-                    ? ` · 最小枚数未満 ${previewQuery.data?.singletons_count} 枚はそのまま保持`
-                    : ''}
-                  ）
-                </span>
-                <span className="muted" style={{ fontSize: 11.5 }}>
-                  ※写真クリックで右ペインに詳細プレビュー · 追加候補の右上 × ボタンで個別に除外／復帰できます
-                </span>
-              </div>
-
-              <div className="ai-category-grid">
+              <CardListBar view={view}>
+                <b>{visibleEvents.length.toLocaleString()}</b> 件のイベント
+                {hiddenNoCompanionCount > 0 ? `（全 ${events.length} 件中 · 追加候補なし ${hiddenNoCompanionCount} 件を非表示）` : ''}
+                （対象本体 {previewQuery.data?.anchor_total.toLocaleString()} 枚
+                {(previewQuery.data?.singletons_count ?? 0) > 0
+                  ? ` · 最小枚数未満 ${previewQuery.data?.singletons_count} 枚はそのまま保持`
+                  : ''}
+                ）
+              </CardListBar>
+              <div className={view.mode === 'grid' ? 'ai-category-grid' : 'card-rows'}>
                 {visibleEvents.map((ev) => {
                   const checked = isEventChecked(ev)
                   const pullOn = pullEnabled[ev.id] ?? true
@@ -128,9 +134,7 @@ export function EventCardsStep({ vm }: { vm: CrossEventVM }) {
                             type="checkbox"
                             checked={checked}
                             disabled={busy}
-                            onChange={(e) =>
-                              setCheckedEvents((prev) => ({ ...prev, [ev.id]: e.target.checked }))
-                            }
+                            onChange={(e) => range.pick(ev.id, withShift(e))}
                           />
                           <span className="ai-badge ai-badge-builtin">
                             {formatTimeSpan(ev.start_time, ev.end_time)}
@@ -172,46 +176,20 @@ export function EventCardsStep({ vm }: { vm: CrossEventVM }) {
                       <div className="cross-section-label">
                         本体（{previewQuery.data?.theme_name}）: {ev.anchor_count} 枚
                       </div>
-                      {(() => {
-                        const hasMore = ev.anchor_count > 4
-                        const shown = ev.anchor_items.slice(0, hasMore ? 3 : 4)
-                        const remain = ev.anchor_count - shown.length
-                        const emptyCount = Math.max(0, 4 - shown.length - (remain > 0 ? 1 : 0))
-                        const anchorTargets: PreviewTarget[] = ev.anchor_items.map((it) => ({
+                      <MiniThumbs
+                        targets={ev.anchor_items.map((it) => ({
                           id: it.id,
                           filename: it.filename,
                           path: it.path,
                           contextLabel: nameVal,
                           contextBadge: it.taken_at || undefined,
-                        }))
-                        return (
-                          <div className="ai-cat-thumbs">
-                            {shown.map((item, idx) => (
-                              <button
-                                key={item.id}
-                                type="button"
-                                className={`ai-mini-thumb ai-mini-thumb-btn ${activeItem?.id === item.id ? 'is-previewing' : ''}`}
-                                title={`${item.filename} (${item.taken_at}) — クリックで右ペインに表示`}
-                                onClick={() =>
-                                  openPreview(anchorTargets[idx], {
-                                    items: anchorTargets,
-                                    groupTitle: `${nameVal}（本体 ${ev.anchor_count} 枚）`,
-                                  })
-                                }
-                              >
-                                <Thumb id={item.id} alt={item.filename} compact />
-                                {item.taken_at && <span className="ai-mini-score">{item.taken_at}</span>}
-                              </button>
-                            ))}
-                            {remain > 0 && (
-                              <div className="ai-mini-more">+{remain.toLocaleString()}</div>
-                            )}
-                            {Array.from({ length: emptyCount }).map((_, idx) => (
-                              <div key={`anc-empty-${idx}`} className="ai-mini-empty" aria-hidden="true" />
-                            ))}
-                          </div>
-                        )
-                      })()}
+                        }))}
+                        total={ev.anchor_count}
+                        allIds={ev.anchor_file_ids}
+                        slots={4}
+                        groupTitle={`${nameVal}（本体 ${ev.anchor_count} 枚）`}
+                        corner={(idx) => ev.anchor_items[idx].taken_at}
+                      />
 
                       {/* 同時間帯・近傍のクロス引き寄せ候補 */}
                       {ev.companion_count > 0 && (
@@ -239,7 +217,8 @@ export function EventCardsStep({ vm }: { vm: CrossEventVM }) {
                             </div>
                           </div>
 
-                          {pullOn && (() => {
+                          {/* 1 枚ずつ外す操作（右上の ×）は、写真が大きく見えるカード表示だけに出す */}
+                          {pullOn && view.mode === 'grid' && (() => {
                             const compTargets: PreviewTarget[] = ev.companion_items.map((it) => ({
                               id: it.id,
                               filename: it.filename,
@@ -287,9 +266,11 @@ export function EventCardsStep({ vm }: { vm: CrossEventVM }) {
                                   )
                                 })}
                                 {ev.companion_count > ev.companion_items.length && (
-                                  <div className="ai-mini-more">
-                                    +{(ev.companion_count - ev.companion_items.length).toLocaleString()}
-                                  </div>
+                                  <MorePhotos
+                                    remain={ev.companion_count - ev.companion_items.length}
+                                    ids={ev.companion_file_ids}
+                                    title={`${nameVal} · 関連写真（${ev.companion_count.toLocaleString()} 枚）`}
+                                  />
                                 )}
                               </div>
                             )

@@ -1,17 +1,17 @@
 import { useState } from 'react'
 import { api } from '../../api/client'
-import { usePhotoPreview } from '../../components/photoPreviewStore'
+import { CardListBar } from '../../components/CardListBar'
+import { MiniThumbs } from '../../components/MiniThumbs'
 import { QueryState } from '../../components/QueryState'
 import { Spinner } from '../../components/Spinner'
-import { Thumb } from '../../components/Thumb'
-import type { PreviewTarget } from '../../types'
+import { toFlags, useRangeSelect, withShift } from '../../hooks/useRangeSelect'
+import { useViewMode } from '../../hooks/useViewMode'
 import type { PeopleVM } from './usePeople'
 
 /** 一度に出す人数。数百人をまとめて出すと、画面が出るまで数秒かかる */
 const PEOPLE_STEP = 60
 
 export function PeopleGridStep({ vm }: { vm: PeopleVM }) {
-  const { activeItem, openPreview } = usePhotoPreview()
   const [shownCount, setShownCount] = useState(PEOPLE_STEP)
   const {
     minFaces,
@@ -37,6 +37,13 @@ export function PeopleGridStep({ vm }: { vm: PeopleVM }) {
     runExport,
     busy,
   } = vm
+  const view = useViewMode('people')
+  const order = people.map((person) => person.id)
+  const range = useRangeSelect(
+    order,
+    order.filter((id) => selectedIds[id] === true),
+    (ids) => setSelectedIds((prev) => ({ ...prev, ...toFlags(order, ids) })),
+  )
   return (
     <>
       {caps.isPending && !caps.data && !peopleQuery.data ? (
@@ -92,7 +99,10 @@ export function PeopleGridStep({ vm }: { vm: PeopleVM }) {
           )}
 
           {people.length > 0 && (
-            <div className="ai-category-grid">
+            <CardListBar view={view}>{people.length.toLocaleString()} 人</CardListBar>
+          )}
+          {people.length > 0 && (
+            <div className={view.mode === 'grid' ? 'ai-category-grid' : 'card-rows'}>
               {people.slice(0, shownCount).map((person) => {
                 const checked = selectedIds[person.id] === true
                 const isExportingThis =
@@ -112,9 +122,7 @@ export function PeopleGridStep({ vm }: { vm: PeopleVM }) {
                           className="person-check"
                           checked={checked}
                           disabled={busy}
-                          onChange={(e) =>
-                            setSelectedIds((prev) => ({ ...prev, [person.id]: e.target.checked }))
-                          }
+                          onChange={(e) => range.pick(person.id, withShift(e))}
                         />
                         {person.representative_face_id != null ? (
                           <img
@@ -202,44 +210,18 @@ export function PeopleGridStep({ vm }: { vm: PeopleVM }) {
                       </div>
                     </div>
 
-                    {(() => {
-                      const hasMore = person.photo_count > 8
-                      const shown = person.items.slice(0, hasMore ? 7 : 8)
-                      const remain = person.photo_count - shown.length
-                      const emptyCount = Math.max(0, 8 - shown.length - (remain > 0 ? 1 : 0))
-                      const previewList: PreviewTarget[] = person.items.map((it) => ({
+                    <MiniThumbs
+                      targets={person.items.map((it) => ({
                         id: it.id,
                         filename: it.filename,
                         path: it.path,
                         contextLabel: `${prefix}${draft}`,
-                      }))
-                      return (
-                        <div className="ai-cat-thumbs">
-                          {shown.map((item, idx) => (
-                            <button
-                              key={item.id}
-                              type="button"
-                              className={`ai-mini-thumb ai-mini-thumb-btn ${activeItem?.id === item.id ? 'is-previewing' : ''}`}
-                              title={`${item.filename} — クリックで右ペインに表示`}
-                              onClick={() =>
-                                openPreview(previewList[idx], {
-                                  items: previewList,
-                                  groupTitle: `${prefix}${draft}（${person.photo_count.toLocaleString()} 枚）`,
-                                })
-                              }
-                            >
-                              <Thumb id={item.id} alt={item.filename} compact />
-                            </button>
-                          ))}
-                          {remain > 0 && (
-                            <div className="ai-mini-more">+{remain.toLocaleString()}</div>
-                          )}
-                          {Array.from({ length: emptyCount }).map((_, idx) => (
-                            <div key={`empty-${idx}`} className="ai-mini-empty" aria-hidden="true" />
-                          ))}
-                        </div>
-                      )
-                    })()}
+                      }))}
+                      total={person.photo_count}
+                      allIds={person.file_ids}
+                      slots={view.mode === 'grid' ? 8 : 4}
+                      groupTitle={`${prefix}${draft}（${person.photo_count.toLocaleString()} 枚）`}
+                    />
                   </article>
                 )
               })}
