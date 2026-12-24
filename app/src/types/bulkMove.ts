@@ -43,6 +43,7 @@ export type BulkMoveTarget =
 export type BulkMoveResult = {
   batch_id: string | null
   moved: number
+  already_in_place: number
   failed_ids: number[]
   folders: Array<{ name: string; path: string; moved: number }>
 }

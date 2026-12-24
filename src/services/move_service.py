@@ -29,10 +29,16 @@ class MoveGroup(TypedDict):
     file_ids: list[int]
 
 
+def _directly_in(path: str, folder: str) -> bool:
+    """写真がフォルダの直下にあるか（子フォルダの中は含めない）"""
+    return os.path.normcase(os.path.normpath(os.path.dirname(path))) == os.path.normcase(os.path.normpath(folder))
+
+
 def move_groups(
     db: DatabaseManager,
     groups: list[MoveGroup],
     *,
+    keep_subfolders: bool = True,
     status_cb: Optional[StatusCallback] = None,
     progress_cb: Optional[ProgressCallback] = None,
     should_stop: Optional[StopPredicate] = None,
@@ -42,11 +48,15 @@ def move_groups(
     写真を行き先ごとに移す。戻り値の batch_id で、全部まとめて元に戻せる。
 
     記録はフォルダ 1 つぶんごとに残す。途中で中止しても、アプリが落ちても、そこまでの分は元に戻せる。
+
+    keep_subfolders: 行き先の子フォルダに入っている写真を「もう行き先にある」とみなして動かさない。
+    自動分類が、イベント別に分けたサブフォルダを崩さないためのもの。人が行き先を選んだときは False にする。
     """
     emit = status_cb or (lambda _m: None)
     prog = progress_cb or (lambda _c, _t: None)
     stop = should_stop or (lambda: False)
     pause_wait = wait_if_paused or (lambda: None)
+    in_place = path_under_root if keep_subfolders else _directly_in
 
     groups = [g for g in groups if g["file_ids"]]
     total_files = sum(len(g["file_ids"]) for g in groups)
@@ -94,8 +104,7 @@ def move_groups(
                 row = db.get_file_by_id(fid)
                 if not row or row.get("status") == "trash":
                     failed.append(fid)
-                elif path_under_root(row["path"], dest_dir):
-                    # もう行き先にある写真。イベント別のサブフォルダも崩さず、その場に残す
+                elif in_place(row["path"], dest_dir):
                     already_in_place += 1
                 else:
                     dest_path = db.move_file_returning_dest(fid, row["path"], dest_dir)
@@ -126,6 +135,8 @@ def move_groups(
     elif total_failed:
         emit(f"完了: {total_moved:,} 件を {len(folder_results)} フォルダへ移動"
              f"（失敗 {len(total_failed):,} 件{stay_note}）")
+    elif total_moved == 0:
+        emit(f"完了: 動かす写真はありませんでした{f'（もともと正しい場所 {already_in_place:,} 件）' if already_in_place else ''}")
     else:
         emit(f"完了: {total_moved:,} 件を {len(folder_results)} フォルダへ移動しました（元に戻せます{stay_note}）")
 

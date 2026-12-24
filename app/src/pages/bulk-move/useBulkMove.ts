@@ -197,6 +197,8 @@ export function useBulkMove() {
     job && !job.running && job.kind === 'bulk_move' && job.result
       ? (job.result as unknown as BulkMoveResult)
       : null
+  // 「どこへ」は移したあとに選び直せるので、実際に移した先の名前を使う
+  const lastMoveName = withoutMark(lastMove?.folders[0]?.name ?? '')
 
   const openInExplorer = (path: string) => {
     api.openFolder(path).catch((err) => toast.error(getApiErrorMessage(err), 'フォルダを開けませんでした'))
@@ -251,6 +253,7 @@ export function useBulkMove() {
     move,
     undo,
     lastMove,
+    lastMoveName,
     recentBatches: history.data?.batches ?? [],
     openInExplorer,
     busy: jobRunning || move.isPending || undo.isPending,

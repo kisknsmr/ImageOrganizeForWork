@@ -173,7 +173,7 @@ export function DiscoverStep({ vm }: { vm: AiOrganizeVM }) {
                 className="input"
                 value={aiDestRoot}
                 onChange={(e) => setAiDestInput(cleanFolderPath(e.target.value))}
-                placeholder="F:\03_Media\00 Album\カテゴリー別"
+                placeholder="対象フォルダの中の「カテゴリー別」"
                 disabled={busy}
                 aria-label="出力先ルートフォルダ"
               />

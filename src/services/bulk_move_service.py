@@ -227,4 +227,5 @@ def move_photos(db: DatabaseManager, file_ids: list[int], destination: str, **ca
     """写真を行き先へ移す。戻り値の batch_id で元に戻せる。"""
     label = os.path.basename(destination)
     unique_ids = list(dict.fromkeys(int(fid) for fid in file_ids))
-    return move_groups(db, [{"folder": destination, "label": label, "file_ids": unique_ids}], **callbacks)
+    return move_groups(db, [{"folder": destination, "label": label, "file_ids": unique_ids}],
+                       keep_subfolders=False, **callbacks)

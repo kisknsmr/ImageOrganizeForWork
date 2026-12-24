@@ -12,7 +12,11 @@ export function MoveBar({ vm }: { vm: BulkMoveVM }) {
         {showLast ? (
           <>
             <b>
-              「{destinationName}」へ {lastMove.moved.toLocaleString()} 枚を移しました
+              {lastMove.moved > 0
+                ? `「${vm.lastMoveName}」へ ${lastMove.moved.toLocaleString()} 枚を移しました`
+                : lastMove.already_in_place > 0
+                  ? `もう「${vm.lastMoveName}」に入っていたので、動かした写真はありません`
+                  : '動かした写真はありません'}
             </b>
             {lastMove.failed_ids.length > 0 && (
               <span className="muted">{lastMove.failed_ids.length.toLocaleString()} 枚は移せませんでした</span>

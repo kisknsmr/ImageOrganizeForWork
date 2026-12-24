@@ -112,6 +112,22 @@ class TestMoveAndUndo(_BulkCase):
         result = bulk_move_service.move_photos(self.db, [a], self.folder("_MY_仕事用"))
         self.assertEqual((result["moved"], result["already_in_place"], result["batch_id"]), (0, 1, None))
 
+    def test_photos_in_a_subfolder_move_up_to_the_parent(self):
+        """自分で選んだ行き先なので、子フォルダの写真も親フォルダの直下へ出す"""
+        inside, there = self.add("旅行/京都/a.jpg"), self.add("旅行/b.jpg")
+        result = bulk_move_service.move_photos(self.db, [inside, there], self.folder("旅行"))
+        self.assertEqual((result["moved"], result["already_in_place"]), (1, 1))
+        self.assertEqual((self.rel(inside), self.rel(there)), ("旅行/a.jpg", "旅行/b.jpg"))
+        ai_category_service.undo_move_batch(self.db, result["batch_id"])
+        self.assertEqual((self.rel(inside), self.rel(there)), ("旅行/京都/a.jpg", "旅行/b.jpg"))
+
+    def test_message_does_not_promise_undo_when_nothing_moved(self):
+        a = self.add("_MY_仕事用/a.jpg")
+        said = []
+        bulk_move_service.move_photos(self.db, [a], self.folder("_MY_仕事用"), status_cb=said.append)
+        self.assertNotIn("元に戻せます", said[-1])
+        self.assertIn("1 件", said[-1])
+
     def test_stop_in_the_middle_can_be_undone(self):
         ids = [self.add(f"x/{i}.jpg") for i in range(4)]
         done = []
