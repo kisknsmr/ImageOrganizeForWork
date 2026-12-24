@@ -7,16 +7,27 @@ from typing import Optional
 
 from src.config import config
 from src.database import DatabaseManager
-from src.utils import AI_PEOPLE_PREFIX, is_ai_sorted_dirname, is_in_ai_folder
+from src.utils import (
+    AI_PEOPLE_PREFIX,
+    USER_FOLDER_PREFIX,
+    is_ai_sorted_dirname,
+    is_in_ai_folder,
+    strip_folder_mark,
+)
 
 logger = logging.getLogger(__name__)
 
 
-def list_cross_folders(db: DatabaseManager, include_videos: bool = False) -> list[dict]:
+def list_cross_folders(
+    db: DatabaseManager,
+    include_videos: bool = False,
+    regular_limit: Optional[int] = 16,
+) -> list[dict]:
     """
     深掘り対象となるフォルダ一覧を返す。
     - AI 分類済みフォルダ（どの階層にある _AI_* および カテゴリー別 配下、_AI_人物_* は除外）
-    - AI 未分類の通常フォルダ（直下に画像が入っているフォルダ、上位 16 件）
+    - 自分で作った印つきのフォルダ（_MY_*。is_my_folder が True）
+    - AI 未分類の通常フォルダ（直下に画像が入っているフォルダ、上位 regular_limit 件。None なら全部）
     """
     root = db.get_setting("root_path")
     if not root or not os.path.isdir(root):
@@ -28,10 +39,11 @@ def list_cross_folders(db: DatabaseManager, include_videos: bool = False) -> lis
     trash_key = os.path.normcase(os.path.normpath(trash_folder)) if trash_folder else ""
 
     ai_items: list[dict] = []
+    my_items: list[dict] = []
     regular_items: list[dict] = []
     seen_norm: set[str] = set()
 
-    def _inspect_dir(folder: str, is_ai: bool) -> None:
+    def _inspect_dir(folder: str, is_ai: bool, is_mine: bool = False) -> None:
         np = os.path.normpath(folder)
         key = os.path.normcase(np)
         if key in seen_norm or not os.path.isdir(np):
@@ -52,16 +64,12 @@ def list_cross_folders(db: DatabaseManager, include_videos: bool = False) -> lis
         except OSError:
             return
 
-        if not is_ai and file_count == 0:
+        if not is_ai and not is_mine and file_count == 0:
             return
 
         raw_name = os.path.basename(np)
-        if is_ai:
-            label = (
-                raw_name[len(config.AI_FOLDER_PREFIX) :]
-                if raw_name.startswith(config.AI_FOLDER_PREFIX)
-                else raw_name
-            )
+        if is_ai or is_mine:
+            label = strip_folder_mark(raw_name)
             display_name = raw_name
         else:
             try:
@@ -78,8 +86,11 @@ def list_cross_folders(db: DatabaseManager, include_videos: bool = False) -> lis
             "file_count": file_count,
             "sub_event_count": sub_event_count,
             "is_ai_folder": is_ai,
+            "is_my_folder": is_mine,
         }
-        if is_ai:
+        if is_mine:
+            my_items.append(entry_dict)
+        elif is_ai:
             ai_items.append(entry_dict)
         else:
             regular_items.append(entry_dict)
@@ -94,6 +105,11 @@ def list_cross_folders(db: DatabaseManager, include_videos: bool = False) -> lis
         base = os.path.basename(dirpath)
         parent_base = os.path.basename(os.path.dirname(dirpath))
         if base.startswith(AI_PEOPLE_PREFIX):
+            dirnames[:] = []
+            continue
+
+        if base.startswith(USER_FOLDER_PREFIX):
+            _inspect_dir(dirpath, is_ai=False, is_mine=True)
             dirnames[:] = []
             continue
 
@@ -117,8 +133,9 @@ def list_cross_folders(db: DatabaseManager, include_videos: bool = False) -> lis
         ]
 
     ai_items.sort(key=lambda x: (-x["file_count"], x["name"]))
+    my_items.sort(key=lambda x: (-x["file_count"], x["name"]))
     regular_items.sort(key=lambda x: (-x["file_count"], x["name"]))
-    return ai_items + regular_items[:16]
+    return ai_items + my_items + regular_items[:regular_limit]
 
 
 def _source_label_for_path(path: str, root_path: Optional[str]) -> str:

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { LibraryTargetBar } from '../../components/LibraryTargetBar'
 import { CardListBar } from '../../components/CardListBar'
 import { MiniThumbs } from '../../components/MiniThumbs'
@@ -20,7 +20,7 @@ function formatRange(group: OrganizeGroup): string {
   return start === end ? start : `${start} 〜 ${end}`
 }
 
-export function TimeGroupsTab({ vm }: { vm: AiOrganizeVM }) {
+export function TimeGroupsTab({ vm, history }: { vm: AiOrganizeVM; history: ReactNode }) {
   const {
     timeUnit,
     setTimeUnit,
@@ -157,11 +157,11 @@ export function TimeGroupsTab({ vm }: { vm: AiOrganizeVM }) {
             <button
               className="button btn-fixed-primary"
               type="button"
-              disabled={timeApply.isPending || !selectedTimeGroups.length || !timeDestRoot.trim()}
+              disabled={vm.busy || timeApply.isPending || !selectedTimeGroups.length || !timeDestRoot.trim()}
               onClick={() => {
                 if (
                   window.confirm(
-                    `${selectedTimeGroups.length} グループ（${selectedTimeCount} 件）を移動しますか？`,
+                    `${selectedTimeGroups.length} グループ（${selectedTimeCount} 件）を移動しますか？\n（あとから「元に戻す」で、元の場所へ戻せます）`,
                   )
                 ) {
                   timeApply.mutate()
@@ -174,6 +174,8 @@ export function TimeGroupsTab({ vm }: { vm: AiOrganizeVM }) {
           </div>
         </div>
       </div>
+
+      {history}
 
       <QueryState
         isLoading={timePreview.isPending}

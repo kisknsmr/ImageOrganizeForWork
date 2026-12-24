@@ -228,7 +228,8 @@
     box-shadow var(--md-duration-short) ease;
 }
 
-.ai-cat-card.selected {
+.ai-cat-card.selected,
+.time-card.selected {
   border-color: rgba(232, 163, 61, 0.55);
   box-shadow: 0 0 0 1px rgba(232, 163, 61, 0.25), var(--md-elevation-2);
 }

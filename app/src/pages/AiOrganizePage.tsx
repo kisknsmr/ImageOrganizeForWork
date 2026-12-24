@@ -1,15 +1,24 @@
 import { Link } from 'react-router-dom'
 import { CrossEventPanel } from '../components/CrossEventPanel'
+import { RecentMoves } from '../components/RecentMoves'
 import { useAiOrganize } from './ai-organize/useAiOrganize'
 import { EmbedStep } from './ai-organize/EmbedStep'
 import { DiscoverStep } from './ai-organize/DiscoverStep'
 import { CategoryGridStep } from './ai-organize/CategoryGridStep'
-import { MoveHistoryStep } from './ai-organize/MoveHistoryStep'
 import { TimeGroupsTab } from './ai-organize/TimeGroupsTab'
 
 export function AiOrganizePage() {
   const vm = useAiOrganize()
   const { status, jobRunning, jobKindLabel, refetchStatus, tab, setTab } = vm
+  const recentMoves = (
+    <RecentMoves
+      batches={vm.recentBatches}
+      disabled={vm.busy}
+      onUndo={(batchId) => vm.undoBatch.mutate(batchId)}
+      onOpen={vm.openInExplorer}
+      initial={tab === 'time' ? 1 : 3}
+    />
+  )
 
   return (
     <section className="page wide ai-page">
@@ -75,13 +84,10 @@ export function AiOrganizePage() {
           <CategoryGridStep vm={vm} />
 
           {/* Step 4: 移動履歴＆ワンクリック Undo */}
-          <MoveHistoryStep vm={vm} />
+          {recentMoves}
         </>
       ) : (
-        /* 既存: 日時イベントまとめタブ */
-        <>
-          <TimeGroupsTab vm={vm} />
-        </>
+        <TimeGroupsTab vm={vm} history={recentMoves} />
       )}
     </section>
   )

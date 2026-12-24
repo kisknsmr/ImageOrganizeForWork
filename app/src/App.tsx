@@ -13,6 +13,7 @@ import { TriageHistoryProvider } from './components/TriageHistoryContext'
 import { ViewTabs } from './components/ViewTabs'
 import { AiOrganizePage } from './pages/AiOrganizePage'
 import { BlurryPage } from './pages/BlurryPage'
+import { BulkMovePage } from './pages/BulkMovePage'
 import { CategoryReviewPage } from './pages/CategoryReviewPage'
 import { CleanupPage } from './pages/CleanupPage'
 import { DuplicatesPage } from './pages/DuplicatesPage'
@@ -38,6 +39,7 @@ function AnimatedRoutes() {
         <Route path="/preprocess" element={<PreprocessPage />} />
         <Route path="/ai-organize" element={<AiOrganizePage />} />
         <Route path="/ai-review" element={<CategoryReviewPage />} />
+        <Route path="/bulk-move" element={<BulkMovePage />} />
         <Route path="/people" element={<PeoplePage />} />
         <Route path="/triage" element={<TriagePage />} />
         <Route path="/gallery" element={<GalleryPage />} />

@@ -176,7 +176,8 @@ ImageOrganizeForWork/
 | ギャラリー・移動・ゴミ箱 | `pages/GalleryPage.tsx` | `files.py`・`folders.py` | — | `file_queries.py`・`file_ops.py` |
 | 重複・ピンボケ・極小・類似 | `pages/DuplicatesPage.tsx` ほか | `cleanup.py` | `duplicate_service.py` | `cleanup.py` |
 | AI 自動カテゴリー | `pages/AiOrganizePage.tsx`・`pages/ai-organize/` | `ai.py` | `ai_category_service/` | `embeddings.py`・`categories.py`・`move_history.py` |
-| 日時イベントまとめ | `pages/ai-organize/TimeGroupsTab.tsx` | `organize.py` | `organize_service.py` | — |
+| 日時イベントまとめ | `pages/ai-organize/TimeGroupsTab.tsx` | `organize.py` | `organize_service.py`・`move_service.py`（移動と記録） | `move_history.py` |
+| まとめて移す | `pages/BulkMovePage.tsx`・`pages/bulk-move/` | `bulk_move.py` | `bulk_move_service.py`・`move_service.py`（移動と記録） | `move_history.py` |
 | クロス分類 | `components/CrossEventPanel.tsx`・`components/cross-event/` | `cross_events.py` | `cross_event_service/` | `exif_geo.py` |
 | 人物（顔） | `pages/PeoplePage.tsx`・`pages/people/` | `people.py` | `face_service/` | `faces.py`・`people.py` |
 | 設定 | `pages/SettingsPage.tsx` | `folders.py` | — | `settings.py` |

@@ -3,19 +3,19 @@ from __future__ import annotations
 
 import logging
 import os
-import uuid
 from typing import Optional
 
 from src.config import config
 from src.database import DatabaseManager
 from src.services.callbacks import PauseHook, ProgressCallback, StatusCallback, StopPredicate
+from src.services.move_service import move_groups
 from src.services.organize_service import sanitize_folder_name
-from src.utils import ensure_ai_folder_name, path_under_root
+from src.utils import ensure_ai_folder_name
 
 logger = logging.getLogger(__name__)
 
 
-def _default_destination(db: DatabaseManager) -> str:
+def default_destination(db: DatabaseManager) -> str:
     root = db.get_setting("root_path")
     if not root:
         return ""
@@ -37,133 +37,18 @@ def apply_category_plan(
     Undo 用の移動履歴（move_history）を記録する。
     進捗コールバック・一時停止・中止（途中まで移動した分の Undo 保証）に対応。
     """
-    import time
-
     root = os.path.normpath(destination_root.strip())
     if not root:
         raise ValueError("destination_root is empty")
 
-    emit = status_cb or (lambda _m: None)
-    prog = progress_cb or (lambda _c, _t: None)
-    stop = should_stop or (lambda: False)
-    pause_wait = wait_if_paused or (lambda: None)
-
-    valid_cats = [c for c in categories if c.get("file_ids")]
-    total_cats = len(valid_cats)
-    total_files = sum(len(c.get("file_ids", [])) for c in valid_cats)
-
-    batch_id = uuid.uuid4().hex[:12]
-    total_moved = 0
-    already_in_place = 0
-    total_failed: list[int] = []
-    history_rows: list[tuple[int, str, str, str]] = []
-    folder_results: list[dict] = []
-    processed = 0
-    stopped = False
-    last_emit_ts = 0.0
-
-    emit(f"フォルダ移動を開始: {total_cats} フォルダ（計 {total_files:,} 件）")
-    prog(0, total_files)
-
-    for cat_idx, cat in enumerate(valid_cats, start=1):
-        pause_wait()
-        if stop():
-            stopped = True
-            break
-
-        raw_name = str(cat.get("name", "")).strip()
-        folder_name = ensure_ai_folder_name(sanitize_folder_name(raw_name), config.AI_FOLDER_PREFIX)
+    groups = []
+    for cat in categories:
+        name = sanitize_folder_name(str(cat.get("name", "")).strip())
+        label = ensure_ai_folder_name(name, config.AI_FOLDER_PREFIX)
         file_ids = [int(fid) for fid in cat.get("file_ids", [])]
-        if not file_ids:
-            continue
-
-        dest_dir = os.path.join(root, folder_name)
-        emit(f"移動中: {folder_name}（{cat_idx}/{total_cats} フォルダ · {processed:,} / {total_files:,} 件）")
-        try:
-            os.makedirs(dest_dir, exist_ok=True)
-        except OSError as exc:
-            logger.error("apply_category_plan: mkdir failed %s: %s", dest_dir, exc)
-            total_failed.extend(file_ids)
-            processed += len(file_ids)
-            prog(processed, total_files)
-            folder_results.append(
-                {
-                    "name": folder_name,
-                    "path": dest_dir,
-                    "moved": 0,
-                    "failed_ids": file_ids,
-                    "error": str(exc),
-                }
-            )
-            continue
-
-        moved = 0
-        failed: list[int] = []
-        for idx_in_cat, fid in enumerate(file_ids, start=1):
-            pause_wait()
-            if stop():
-                stopped = True
-                break
-
-            row = db.get_file_by_id(fid)
-            if not row or row.get("status") == "trash":
-                failed.append(fid)
-                processed += 1
-                continue
-            src = row["path"]
-            filename = row.get("filename") or os.path.basename(src)
-            if path_under_root(src, dest_dir):
-                # 再分類しても行き先が同じ写真。イベント別のサブフォルダも崩さず、その場に残す
-                already_in_place += 1
-            else:
-                dest_path = db.move_file_returning_dest(fid, src, dest_dir)
-                if dest_path is None:
-                    failed.append(fid)
-                else:
-                    moved += 1
-                    history_rows.append((fid, src, dest_path, folder_name))
-
-            processed += 1
-            prog(processed, total_files)
-            now = time.monotonic()
-            if idx_in_cat == 1 or idx_in_cat == len(file_ids) or (now - last_emit_ts) >= 0.08:
-                last_emit_ts = now
-                emit(
-                    f"移動中: {folder_name}（{cat_idx}/{total_cats}）· {filename}"
-                    f"（{processed:,} / {total_files:,} 件）"
-                )
-
-        total_moved += moved
-        total_failed.extend(failed)
-        folder_results.append(
-            {"name": folder_name, "path": dest_dir, "moved": moved, "failed_ids": failed}
-        )
-        if stopped:
-            break
-
-    if history_rows:
-        db.record_move_history(batch_id, history_rows)
-
-    prog(processed, total_files)
-    stay_note = f" · もともと正しい場所 {already_in_place:,} 件" if already_in_place else ""
-    if stopped:
-        emit(f"移動を中止しました（途中まで {total_moved:,} 件を移動済み · Undo可）")
-    elif total_failed:
-        emit(
-            f"完了: {total_moved:,} 件を {len(folder_results)} フォルダへ移動"
-            f"（失敗 {len(total_failed):,} 件{stay_note}）"
-        )
-    else:
-        emit(f"完了: {total_moved:,} 件を {len(folder_results)} フォルダへ移動しました（Undo可{stay_note}）")
-
-    return {
-        "batch_id": batch_id if history_rows else None,
-        "moved": total_moved,
-        "already_in_place": already_in_place,
-        "failed_ids": total_failed,
-        "folders": folder_results,
-        "stopped": stopped,
-    }
+        groups.append({"folder": os.path.join(root, label), "label": label, "file_ids": file_ids})
+    return move_groups(db, groups, status_cb=status_cb, progress_cb=progress_cb,
+                       should_stop=should_stop, wait_if_paused=wait_if_paused)
 
 
 def undo_move_batch(

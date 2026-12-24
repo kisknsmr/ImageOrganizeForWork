@@ -19,6 +19,8 @@ from typing import Optional
 from src.event_grouper import EventGrouper
 from src.database import DatabaseManager
 from src.services.callbacks import StatusCallback
+from src.services.move_service import move_groups
+from src.utils import USER_FOLDER_PREFIX, is_in_ai_folder
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +69,8 @@ def build_time_groups(
         [{ id, suggested_name, start_time, end_time, count, file_ids, items }, ...]
         items はプレビュー用に先頭 max_items_per_group 件のみ詳細を含む。
     """
-    files = db.get_all_files_with_info()
+    # 自分で作ったフォルダ（_MY_）の写真は、人が決めた置き場所なので動かさない
+    files = [f for f in db.get_all_files_with_info() if not is_in_ai_folder(f["path"], USER_FOLDER_PREFIX)]
     grouper = EventGrouper(db)
     if unit == "day":
         events = grouper.group_by_day(files)
@@ -109,44 +112,12 @@ def apply_groups(
         groups: [{ "name": str, "file_ids": [int] }, ...]
 
     Returns:
-        { moved, failed_ids, folders: [{ name, path, moved, failed_ids }] }
+        move_groups と同じ形。batch_id で、全部まとめて元に戻せる
     """
-    emit_status = status_cb or (lambda _msg: None)
     root = os.path.normpath(destination_root)
-
-    total_moved = 0
-    total_failed: list[int] = []
-    folder_results: list[dict] = []
-
+    plan = []
     for group in groups:
         name = sanitize_folder_name(str(group.get("name", "")))
         file_ids = [int(fid) for fid in group.get("file_ids", [])]
-        folder = os.path.join(root, name)
-        try:
-            os.makedirs(folder, exist_ok=True)
-        except OSError as exc:
-            logger.error("apply_groups: failed to create folder %s: %s", folder, exc)
-            total_failed.extend(file_ids)
-            folder_results.append({
-                "name": name, "path": folder, "moved": 0, "failed_ids": file_ids,
-                "error": f"フォルダ作成に失敗: {exc}",
-            })
-            continue
-
-        moved = 0
-        failed: list[int] = []
-        for fid in file_ids:
-            row = db.get_file_by_id(fid)
-            if not row or row.get("status") == "trash":
-                failed.append(fid)
-                continue
-            if db.move_file_to_folder(fid, row["path"], folder):
-                moved += 1
-            else:
-                failed.append(fid)
-        emit_status(f"「{name}」へ {moved} 件移動")
-        total_moved += moved
-        total_failed.extend(failed)
-        folder_results.append({"name": name, "path": folder, "moved": moved, "failed_ids": failed})
-
-    return {"moved": total_moved, "failed_ids": total_failed, "folders": folder_results}
+        plan.append({"folder": os.path.join(root, name), "label": name, "file_ids": file_ids})
+    return move_groups(db, plan, status_cb=status_cb)

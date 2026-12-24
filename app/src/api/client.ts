@@ -2,12 +2,17 @@ import type {
   AiCapabilities,
   AiCategoryApplyResult,
   AiDiscoverResponse,
+  AiMoveBatch,
   AiReviewCancelResult,
   AiReviewFilesResponse,
   AiReviewFoldersResponse,
   AiUndoResult,
   AppSettings,
   BlurryResponse,
+  BulkFoldersResponse,
+  BulkMoveTarget,
+  BulkPhotosResponse,
+  BulkSimilarResponse,
   CrossCompanionMode,
   CrossEventsPreviewResponse,
   CrossFoldersResponse,
@@ -248,6 +253,21 @@ export const api = {
       `/api/ai/moves/${encodeURIComponent(batchId)}/undo/start`,
       { method: 'POST' },
     ),
+  /** 直近の移動（10 回ぶん）。aiUndoMoveBatchStart で元に戻せる */
+  aiMoveHistory: () => request<{ batches: AiMoveBatch[] }>('/api/ai/moves/history'),
+  bulkFolders: () => request<BulkFoldersResponse>('/api/bulk-move/folders'),
+  bulkPhotos: (folder: string) =>
+    request<BulkPhotosResponse>(`/api/bulk-move/photos?folder=${encodeURIComponent(folder)}`),
+  bulkSimilar: (folder: string, sampleIds: number[], destination: string | null) =>
+    request<BulkSimilarResponse>('/api/bulk-move/similar', {
+      method: 'POST',
+      body: JSON.stringify({ folder, sample_ids: sampleIds, destination }),
+    }),
+  bulkMoveStart: (fileIds: number[], target: BulkMoveTarget) =>
+    request<{ started: boolean; destination: string; total: number }>('/api/bulk-move/start', {
+      method: 'POST',
+      body: JSON.stringify({ file_ids: fileIds, ...target }),
+    }),
   aiReviewFolders: (includeVideos = false) =>
     request<AiReviewFoldersResponse>(
       `/api/ai/review/folders?include_videos=${includeVideos ? 'true' : 'false'}`,

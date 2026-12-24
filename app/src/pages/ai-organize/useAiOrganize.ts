@@ -176,7 +176,7 @@ export function useAiOrganize() {
       `チェックした ${payload.length} カテゴリー（計 ${totalMove.toLocaleString()} 枚）のみ移動します（未チェックは触りません）。\n` +
         `移動先: ${dest}\\${aiPrefix}<カテゴリー名>\\\n\n${namesPreview}${more}\n\n` +
         `※「${aiPrefix}」付きフォルダは次回のスキャン・AI解析から自動で除外されます。\n` +
-        '（移動後も「直前の移動履歴」からワンクリックで元に戻せます）\n実行しますか？',
+        '（あとから「これまでの移動」の「元に戻す」で戻せます）\n実行しますか？',
     )
     if (!ok) return
     aiApply.mutate({ dest, catIds: targetCategories.map((c) => c.id), categories: payload })
@@ -220,7 +220,11 @@ export function useAiOrganize() {
         })),
       ),
     onSuccess: async (res) => {
-      toast.success(`${res.moved} 件を ${res.folders.length} フォルダへ整理しました`, 'イベント整理')
+      toast.success(
+        `${res.moved.toLocaleString()} 件を ${res.folders.length.toLocaleString()} フォルダへ整理しました（元に戻せます）`,
+        'イベント整理',
+      )
+      queryClient.invalidateQueries({ queryKey: ['ai-capabilities'] })
       setTimeNames({})
       setTimeIncluded({})
       await timePreview.refetch()

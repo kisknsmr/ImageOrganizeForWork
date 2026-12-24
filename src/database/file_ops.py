@@ -7,7 +7,7 @@ import time
 from typing import List, Optional, Tuple
 
 from src.config import config
-from src.utils import is_in_ai_folder, move_without_overwrite
+from src.utils import is_in_skipped_folder, move_without_overwrite
 
 from .base import DatabaseBase
 
@@ -295,7 +295,7 @@ class FileOpsMixin(DatabaseBase):
             home, name = os.path.split(original_path)
             os.makedirs(home, exist_ok=True)
             # 別の分類フォルダへ戻る場合（再分類の取り消し）は、仕分け済みのまま
-            in_ai_folder = is_in_ai_folder(original_path, config.AI_FOLDER_PREFIX)
+            in_ai_folder = is_in_skipped_folder(original_path, config.AI_FOLDER_PREFIX)
             with self.lock:
                 target = original_path
                 if os.path.abspath(target) != os.path.abspath(current_path):

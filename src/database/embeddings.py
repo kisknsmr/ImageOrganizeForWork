@@ -5,7 +5,7 @@ import sqlite3
 import time
 from typing import Callable, List, Optional, Tuple
 
-from src.utils import is_in_ai_folder, path_under_root
+from src.utils import is_in_skipped_folder, path_under_root
 
 from .base import DatabaseBase
 
@@ -44,7 +44,7 @@ class EmbeddingsMixin(DatabaseBase):
         links = self._link_dest_keys() if self.includes_ai_folders() else set()
 
         def is_excluded(path: str) -> bool:
-            return is_in_ai_folder(path, prefix) or (
+            return is_in_skipped_folder(path, prefix) or (
                 bool(links) and os.path.normcase(os.path.normpath(path)) in links)
 
         return is_excluded

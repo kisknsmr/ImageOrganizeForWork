@@ -2,7 +2,8 @@ import { JobControls } from '../JobControls'
 import { Spinner } from '../Spinner'
 import { isTauri } from '../../utils/env'
 import { pickFolderDialog } from '../../utils/folderDialog'
-import { FolderSelect } from './FolderSelect'
+import { folderGroups } from '../../utils/folderGroups'
+import { FolderSelect } from '../FolderSelect'
 import type { CrossEventVM } from './useCrossEvent'
 
 export function FolderStep({ vm }: { vm: CrossEventVM }) {
@@ -25,6 +26,7 @@ export function FolderStep({ vm }: { vm: CrossEventVM }) {
     setSelectedFolder(path)
     setCheckedEvents({})
   }
+  const { ai, mine, other } = folderGroups(folders)
   const needExifWarning = Boolean(exifStats && exifStats.pending > 0 && !isCrossJob)
 
   return (
@@ -34,7 +36,10 @@ export function FolderStep({ vm }: { vm: CrossEventVM }) {
           <span className="ctrl-field-label">深掘りするフォルダ</span>
           <div className="path-action-row">
             <FolderSelect
-              folders={folders}
+              label="深掘りするフォルダ"
+              groups={[ai, mine, other]}
+              allowPath
+              placeholder="名前で探す（フォルダの場所を貼り付けても選べます）"
               value={activeFolder}
               onChange={chooseFolder}
               disabled={busy}

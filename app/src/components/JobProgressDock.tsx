@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../api/client'
 import { JobControls } from './JobControls'
 import { Spinner } from './Spinner'
-import { KIND_LABELS, getJobActiveLabel } from './useJobStatus'
+import { KIND_LABELS, STICKY_DONE_KINDS, getJobActiveLabel, useOnJobFinished } from './useJobStatus'
 import { getApiErrorMessage, useToast } from './useToast'
 
 type MoveResultFolder = { name?: string; path?: string; moved?: number; count?: number }
@@ -25,20 +25,11 @@ const CONTROLLABLE_KINDS = new Set([
   'ai_embed',
   'face_scan',
   'ai_move',
+  'bulk_move',
   'people_export',
   'exif_scan',
   'geocode',
   'cross_move',
-])
-
-const STICKY_DONE_KINDS = new Set([
-  'scan',
-  'ai_move',
-  'ai_undo',
-  'people_export',
-  'people_undo',
-  'cross_move',
-  'geocode',
 ])
 
 /**
@@ -56,7 +47,6 @@ export function JobProgressDock() {
 
   const [mountedAtSec] = useState(() => Date.now() / 1000)
   const [dismissedAt, setDismissedAt] = useState<number | null>(null)
-  const wasRunning = useRef(false)
 
   const job = status.data
   const running = job?.running ?? false
@@ -65,23 +55,35 @@ export function JobProgressDock() {
   const kind = job?.kind
 
   // 任意のジョブ完了時に全体統計・AI/人物・ギャラリーを最新化する
-  useEffect(() => {
-    if (wasRunning.current && !running) {
-      queryClient.invalidateQueries({ queryKey: ['stats'] })
-      queryClient.invalidateQueries({ queryKey: ['ai-capabilities'] })
-      queryClient.invalidateQueries({ queryKey: ['ai-discover'] })
-      queryClient.invalidateQueries({ queryKey: ['people-capabilities'] })
-      queryClient.invalidateQueries({ queryKey: ['people-list'] })
-      queryClient.invalidateQueries({ queryKey: ['cross-folders'] })
-      queryClient.invalidateQueries({ queryKey: ['files'] })
-      queryClient.invalidateQueries({ queryKey: ['folders'] })
+  useOnJobFinished(job, () => {
+    for (const key of [
+      'stats',
+      'ai-capabilities',
+      'ai-discover',
+      'people-capabilities',
+      'people-list',
+      'cross-folders',
+      'cross-preview',
+      'files',
+      'folders',
       // 解析・移動・取り込みのあとは、掃除・品質チェックの結果も変わる
-      for (const key of ['duplicates', 'similar', 'blurry', 'tiny', 'scanCheck', 'emptyDirsCheck']) {
-        queryClient.invalidateQueries({ queryKey: [key] })
-      }
+      'duplicates',
+      'similar',
+      'blurry',
+      'tiny',
+      'scanCheck',
+      'emptyDirsCheck',
+      'organize-preview',
+      'move-history',
+      'bulk-folders',
+      'bulk-photos',
+      'bulk-similar',
+      'ai-review-folders',
+      'ai-review-files',
+    ]) {
+      queryClient.invalidateQueries({ queryKey: [key] })
     }
-    wasRunning.current = running
-  }, [running, queryClient])
+  })
 
   const showDoneBanner =
     !running &&

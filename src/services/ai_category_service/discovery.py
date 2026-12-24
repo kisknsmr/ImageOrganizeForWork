@@ -16,7 +16,7 @@ from .clip_engine import (
     _engine,
 )
 from .concepts import DEFAULT_CONCEPT_CATALOG, ConceptSpec
-from .moves import _default_destination
+from .moves import default_destination
 
 logger = logging.getLogger(__name__)
 
@@ -151,7 +151,7 @@ def discover_categories(
             "unclassified_ids": [],
             "unclassified_items": [],
             "available_concepts": [{"name": s.name, "source": s.source} for s in specs],
-            "destination_default": _default_destination(db),
+            "destination_default": default_destination(db),
             "ai_folder_prefix": config.AI_FOLDER_PREFIX,
         }
 
@@ -290,6 +290,6 @@ def discover_categories(
         "unclassified_ids": unclassified_ids,
         "unclassified_items": unclassified_items,
         "available_concepts": [{"name": s.name, "source": s.source} for s in specs],
-        "destination_default": _default_destination(db),
+        "destination_default": default_destination(db),
         "ai_folder_prefix": config.AI_FOLDER_PREFIX,
     }

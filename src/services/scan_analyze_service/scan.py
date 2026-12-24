@@ -12,8 +12,8 @@ from src.services.callbacks import PercentCallback, StatusCallback, StopCallback
 from src.utils import (
     AI_PEOPLE_PREFIX,
     format_eta,
-    is_ai_sorted_dirname,
-    is_in_ai_folder,
+    is_in_skipped_folder,
+    is_skipped_dirname,
     path_under_root,
 )
 
@@ -29,16 +29,17 @@ def _walk_media(root: str, allowed_exts: set[str], skip_prefix: Optional[str]) -
     """
     対象ファイルのパスを、フォルダ 1 つぶんずつ返す。
 
-    ゴミ箱と、名前が skip_prefix で始まる AI 分類フォルダには降りない（None なら AI 分類フォルダも全部見る）。
+    ゴミ箱と、名前が skip_prefix で始まる AI 分類フォルダ、自分で作った印（_MY_）のフォルダには降りない
+    （None なら全部見る）。
     """
     for current_root, dirs, files in os.walk(root):
         dirs[:] = [
             d for d in dirs
             if d != config.TRASH_FOLDER_NAME
-            and not (skip_prefix and is_ai_sorted_dirname(d, skip_prefix))
+            and not (skip_prefix and is_skipped_dirname(d, skip_prefix))
         ]
         if config.TRASH_FOLDER_NAME in current_root or (
-            skip_prefix and is_in_ai_folder(os.path.join(current_root, "_"), skip_prefix)
+            skip_prefix and is_in_skipped_folder(os.path.join(current_root, "_"), skip_prefix)
         ):
             continue
         found = []
@@ -143,7 +144,7 @@ def _records_to_remove(db: DatabaseManager, root: str, disk_by_key: dict[str, st
     """
     ディスクから消えた写真の記録（パス）を返す。
 
-    走査しなかった AI 分類フォルダの写真は「見つからなかった」だけで、消えたわけではない。
+    走査しなかったフォルダ（AI 分類済み・自分で作った印つき）の写真は「見つからなかった」だけで、消えたわけではない。
     ここで消すと AI 解析・顔・撮影日時の記録まで失われるので、フォルダごと無くなったときだけ対象にする
     （フォルダが残っていて写真だけ消えた場合は、走査の前の実在確認で整理済み）。
     """
@@ -153,7 +154,7 @@ def _records_to_remove(db: DatabaseManager, root: str, disk_by_key: dict[str, st
         path = os.path.normpath(raw_path)
         if os.path.normcase(path) in disk_by_key or not path_under_root(path, root):
             continue
-        if is_in_ai_folder(path, skip_prefix):
+        if is_in_skipped_folder(path, skip_prefix):
             folder = os.path.dirname(path)
             if folder not in folder_exists:
                 folder_exists[folder] = os.path.isdir(folder)

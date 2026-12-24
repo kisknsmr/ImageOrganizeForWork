@@ -196,7 +196,7 @@ export function useCrossEvent({ jobData, jobRunning, jobKindLabel, refetchStatus
         `作成先: ${activeFolder}\\<イベント名>\\\n` +
         `本体移動: ${totalAnchors.toLocaleString()} 枚` +
         (totalComp > 0 ? ` ／ 引き寄せ: ${totalComp.toLocaleString()} 枚（${modeDesc}）` : '') +
-        `\n\n${previewLines}${more}\n\n（実行後も「直前の移動履歴」からワンクリックで Undo できます）\n実行しますか？`,
+        `\n\n${previewLines}${more}\n\n（あとから「これまでの移動」の「元に戻す」で戻せます）\n実行しますか？`,
     )
     if (!ok) return
     applyMutation.mutate({ targetFolder: activeFolder, mode: companionMode, events: payload })

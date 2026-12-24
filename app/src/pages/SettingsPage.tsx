@@ -169,6 +169,9 @@ export function SettingsPage() {
               行き先が同じ写真は動かさず、違う写真だけを移します。
             </p>
             <p className="muted md-body-small">
+              自分で作ったフォルダ（名前の先頭が _MY_）は、ON にしても対象になりません。
+            </p>
+            <p className="muted md-body-small">
               重複・ピンボケ・類似・低容量のチェックは、この設定に関係なく _AI_ フォルダも対象です。
               人物フォルダ（_AI_人物_）は、同じ写真を二重に数えないよう対象外です。
             </p>

@@ -29,6 +29,7 @@ type KindFilter = 'all' | AiReviewFolderKind
 
 const KIND_LABELS: Record<AiReviewFolderKind, string> = {
   category: 'カテゴリー',
+  mine: '自分で作成',
   event: 'イベント',
   people: '人物',
 }
@@ -36,6 +37,7 @@ const KIND_LABELS: Record<AiReviewFolderKind, string> = {
 const KIND_FILTER_CHIPS: Array<{ id: KindFilter; label: string }> = [
   { id: 'all', label: 'すべて' },
   { id: 'category', label: 'カテゴリー' },
+  { id: 'mine', label: '自分で作成' },
   { id: 'event', label: 'イベント' },
   { id: 'people', label: '人物' },
 ]
@@ -320,6 +322,7 @@ export function CategoryReviewPage() {
     const counts: Record<KindFilter, number> = {
       all: allFolders.length,
       category: 0,
+      mine: 0,
       event: 0,
       people: 0,
     }
@@ -474,6 +477,13 @@ export function CategoryReviewPage() {
                       </span>
                     </div>
                     <div className="ctrl-section-tools">
+                      <Link
+                        to={`/bulk-move?folder=${encodeURIComponent(activeFolder.path)}`}
+                        className="button secondary"
+                        title="このフォルダの写真を、日ごとに選んで別のフォルダへ一気に移します"
+                      >
+                        まとめて移す
+                      </Link>
                       <button
                         type="button"
                         className="button ghost"

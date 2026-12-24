@@ -15,7 +15,7 @@ from typing import Optional
 
 from src.config import config
 from src.services.callbacks import ProgressCallback, StatusCallback, StopCallback
-from src.utils import format_eta, is_ai_sorted_dirname
+from src.utils import format_eta, is_skipped_dirname
 
 logger = logging.getLogger(__name__)
 
@@ -76,10 +76,10 @@ def scan_folder(root: str, full: bool = False) -> tuple[list[Target], int]:
         if config.TRASH_FOLDER_NAME in current_root:
             dirs[:] = []
             continue
-        # AI 分類済みフォルダ(_AI_*)は前処理の振り分け対象から除外する
+        # AI 分類済みフォルダ(_AI_*)と自分で作ったフォルダ(_MY_*)は前処理の振り分け対象から除外する
         dirs[:] = [
             d for d in dirs
-            if d != config.TRASH_FOLDER_NAME and not is_ai_sorted_dirname(d, config.AI_FOLDER_PREFIX)
+            if d != config.TRASH_FOLDER_NAME and not is_skipped_dirname(d, config.AI_FOLDER_PREFIX)
         ]
         rel_from_root = "" if current_root == root else os.path.relpath(current_root, root)
         parts = rel_from_root.split(os.sep) if rel_from_root else []

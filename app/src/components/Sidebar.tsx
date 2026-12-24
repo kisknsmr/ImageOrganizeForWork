@@ -104,6 +104,28 @@ export function Sidebar() {
               <span className="nav-link-label">分類確認</span>
             </NavLink>
             <NavLink
+              to="/bulk-move"
+              className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+              title="違うフォルダに入った写真を、日ごとに選んで別のフォルダへ一気に移す"
+            >
+              <span className="nav-link-icon" aria-hidden="true">
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.45"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.4 1.6H12.5A1.5 1.5 0 0 1 14 6.1v5.4a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z" />
+                  <path d="M5 8.8h5.6M8.6 6.8l2 2-2 2" />
+                </svg>
+              </span>
+              <span className="nav-link-label">まとめて移す</span>
+            </NavLink>
+            <NavLink
               to="/people"
               className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
               title="顔認識で人物ごとにグループ化し、ハードリンクで人別フォルダ作成"

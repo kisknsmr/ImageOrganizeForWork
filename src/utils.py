@@ -9,6 +9,8 @@ from typing import Callable, Optional
 
 AI_FOLDER_PREFIX = "_AI_"
 AI_PEOPLE_PREFIX = "_AI_人物_"
+#: 自分で作ったフォルダの印。AI の設定に関係なく、いつも取り込みと自動分類の対象から外す
+USER_FOLDER_PREFIX = "_MY_"
 
 
 def is_ai_sorted_dirname(dirname: str, prefix: str = AI_FOLDER_PREFIX) -> bool:
@@ -26,6 +28,24 @@ def is_in_ai_folder(path: str, prefix: str = AI_FOLDER_PREFIX) -> bool:
     # （ファイル名自体が _AI_ で始まるケースを誤除外しないよう、親側をチェック）
     parent_parts = parts[:-1] if len(parts) > 1 else []
     return any(p.startswith(prefix) for p in parent_parts)
+
+
+def is_skipped_dirname(dirname: str, ai_prefix: str = AI_FOLDER_PREFIX) -> bool:
+    """取り込みと自動分類で中を見ないフォルダ名（AI 分類済みの印か、自分で作った印が付いている）なら True。"""
+    return bool(dirname) and dirname.startswith((ai_prefix, USER_FOLDER_PREFIX))
+
+
+def is_in_skipped_folder(path: str, ai_prefix: str = AI_FOLDER_PREFIX) -> bool:
+    """パスのいずれかの階層が、取り込みと自動分類で中を見ないフォルダなら True。"""
+    return is_in_ai_folder(path, ai_prefix) or is_in_ai_folder(path, USER_FOLDER_PREFIX)
+
+
+def strip_folder_mark(dirname: str) -> str:
+    """フォルダ名から先頭の印（_AI_ / _MY_）を取った、画面に出す名前。印だけの名前はそのまま返す。"""
+    for prefix in (AI_FOLDER_PREFIX, USER_FOLDER_PREFIX):
+        if dirname.startswith(prefix):
+            return dirname[len(prefix):] or dirname
+    return dirname
 
 
 def ensure_ai_folder_name(name: str, prefix: str = AI_FOLDER_PREFIX) -> str:

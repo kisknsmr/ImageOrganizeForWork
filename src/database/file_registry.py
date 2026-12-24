@@ -6,7 +6,7 @@ import time
 from typing import Dict, List, Optional, Set, Tuple
 
 from src.config import config
-from src.utils import is_in_ai_folder, path_under_root
+from src.utils import is_in_skipped_folder, path_under_root
 
 from .base import DatabaseBase
 
@@ -190,7 +190,7 @@ class FileRegistryMixin(DatabaseBase):
         指定ルート配下（ゴミ箱を除く）の登録件数・解析状況を集計する。
 
         scan_scope は、そのうち取り込み（フォルダ走査）の対象になる件数。
-        走査しない _AI_ フォルダの記録も total には含まれるので、
+        走査しない _AI_・_MY_ フォルダの記録も total には含まれるので、
         「まだ取り込んでいない写真の数」は scan_scope と比べて求める。
         """
         prefix = self.ai_exclusion_prefix()
@@ -210,7 +210,7 @@ class FileRegistryMixin(DatabaseBase):
             total += 1
             if analyzed_at is None:
                 unprocessed += 1
-            if not is_in_ai_folder(path, prefix):
+            if not is_in_skipped_folder(path, prefix):
                 scan_scope += 1
         return {"total": total, "analyzed": total - unprocessed, "unprocessed": unprocessed,
                 "scan_scope": scan_scope}

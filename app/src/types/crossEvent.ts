@@ -17,6 +17,8 @@ export type CrossFolderCandidate = {
   file_count: number
   sub_event_count: number
   is_ai_folder?: boolean
+  /** 自分で作った印（_MY_）が付いたフォルダか */
+  is_my_folder?: boolean
 }
 
 export type CrossPullSource = 'all' | 'unsorted' | 'ai_only'

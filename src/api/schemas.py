@@ -81,6 +81,24 @@ class OrganizeApplyRequest(BaseModel):
     groups: list[OrganizeApplyGroup] = Field(..., min_length=1)
 
 
+class BulkSimilarRequest(BaseModel):
+    folder: str = Field(..., min_length=1)
+    #: 見本にする写真
+    sample_ids: list[int] = Field(default_factory=list)
+    #: 行き先のフォルダ。もう入っている写真も見本にする
+    destination: Optional[str] = None
+
+
+class BulkMoveRequest(BaseModel):
+    file_ids: list[int] = Field(..., min_length=1)
+    #: 今あるフォルダへ移すとき、その場所
+    destination: Optional[str] = None
+    #: 新しいフォルダへ移すとき、その名前
+    new_folder: Optional[str] = None
+    #: 新しいフォルダに「自分で作った」印を付け、次の自動分類の対象から外す
+    exclude_from_ai: bool = True
+
+
 class CustomConceptRequest(BaseModel):
     name: str = Field(..., min_length=1)
     prompt: Optional[str] = None

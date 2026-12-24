@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useRef } from 'react'
+import { useEffect, useEffectEvent, useRef } from 'react'
 import { api } from '../api/client'
+import type { ScanJob } from '../types'
 import { useToast } from './useToast'
 
 export const KIND_LABELS: Record<string, string> = {
@@ -12,6 +13,7 @@ export const KIND_LABELS: Record<string, string> = {
   ai_embed: 'AI 特徴解析',
   face_scan: '顔スキャン',
   ai_move: 'フォルダ移動',
+  bulk_move: 'まとめて移動',
   ai_undo: '移動の取り消し',
   people_export: '人物フォルダ出力',
   people_undo: '人物出力の取り消し',
@@ -19,6 +21,18 @@ export const KIND_LABELS: Record<string, string> = {
   geocode: '場所名（GPS）取得',
   cross_move: 'イベントまとめ',
 }
+
+/** 終わったあと、画面下の進み具合の欄（JobProgressDock）に結果をしばらく出すもの */
+export const STICKY_DONE_KINDS = new Set([
+  'scan',
+  'ai_move',
+  'bulk_move',
+  'ai_undo',
+  'people_export',
+  'people_undo',
+  'cross_move',
+  'geocode',
+])
 
 export function getJobActiveLabel(kind?: string): string {
   switch (kind) {
@@ -35,6 +49,7 @@ export function getJobActiveLabel(kind?: string): string {
     case 'face_scan':
       return '顔スキャン中'
     case 'ai_move':
+    case 'bulk_move':
       return 'フォルダ移動中'
     case 'ai_undo':
       return '元に戻しています'
@@ -54,12 +69,28 @@ export function getJobActiveLabel(kind?: string): string {
 }
 
 /**
- * バックグラウンドジョブ(scan/analyze/preprocess/ai_move等)の状態をポーリングし、
- * running: true → false の遷移を検知して完了トーストを出す。
- * ジョブが数秒未満で終わるケース（例: 少数ファイルの振り分け）でも
- * 開始直後に一度即座に再取得することで、進捗ポーリング(2000ms間隔)の
- * 取りこぼしを減らす。
+ * ジョブが終わるたびに 1 回だけ呼ぶ。
+ *
+ * 「実行中 → 終了」の変化ではなく、終わった時刻が変わったかで見分ける。
+ * 数十枚の移動などは一瞬で終わり、画面が一度も「実行中」を見ないことがあるため。
  */
+export function useOnJobFinished(job: ScanJob | undefined, onFinish: (job: ScanJob) => void) {
+  // 画面を開いた時点の値。それより前に終わっていたジョブは知らせない
+  const seen = useRef<number | null | undefined>(undefined)
+  const notify = useEffectEvent(() => {
+    if (job) onFinish(job)
+  })
+  const loaded = job !== undefined
+  const finishedAt = job?.finished_at ?? null
+  useEffect(() => {
+    if (!loaded) return
+    const isNew = seen.current !== undefined && finishedAt !== null && finishedAt !== seen.current
+    seen.current = finishedAt
+    if (isNew) notify()
+  }, [loaded, finishedAt])
+}
+
+/** 時間のかかる処理（取り込み・解析・移動など）の状態を見張り、終わったら結果を知らせる */
 export function useJobStatus() {
   const toast = useToast()
   const status = useQuery({
@@ -68,22 +99,16 @@ export function useJobStatus() {
     refetchInterval: (query) => (query.state.data?.running ? 350 : 2000),
   })
 
-  const wasRunning = useRef(false)
-
-  useEffect(() => {
-    const running = status.data?.running ?? false
-    if (wasRunning.current && !running) {
-      const label = status.data?.kind ? (KIND_LABELS[status.data.kind] ?? status.data.kind) : 'ジョブ'
-      if (status.data?.error) {
-        toast.error(status.data.error, `${label}でエラー`)
-      } else if (status.data?.kind !== 'full_hash') {
-        // 中身の見比べは画面が自動で始めたもの。結果は一覧にそのまま出るので知らせない
-        toast.success(status.data?.message ?? '完了しました', `${label}完了`)
-      }
+  useOnJobFinished(status.data, (job) => {
+    const label = KIND_LABELS[job.kind] ?? job.kind
+    if (job.error) {
+      toast.error(job.error, `${label}でエラー`)
+    } else if (job.kind !== 'full_hash' && !STICKY_DONE_KINDS.has(job.kind)) {
+      // 中身の見比べは画面が自動で始めたもの。結果は一覧にそのまま出るので知らせない。
+      // 画面下の欄に結果が出るものも、同じ文を 2 か所に出さない
+      toast.success(job.message, `${label}完了`)
     }
-    wasRunning.current = running
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status.data?.running, status.data?.message, status.data?.error, status.data?.kind])
+  })
 
   const jobRunning = status.data?.running ?? false
   const jobKindLabel = getJobActiveLabel(status.data?.kind)

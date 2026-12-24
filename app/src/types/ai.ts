@@ -86,7 +86,7 @@ export type AiUndoResult = {
 }
 
 /** 分類確認ビュー（カテゴリー別の中身確認・個別キャンセル） */
-export type AiReviewFolderKind = 'category' | 'event' | 'people'
+export type AiReviewFolderKind = 'category' | 'mine' | 'event' | 'people'
 
 export type AiReviewFolder = {
   path: string

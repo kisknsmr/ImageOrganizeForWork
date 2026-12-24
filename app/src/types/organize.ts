@@ -30,6 +30,8 @@ export type OrganizeCapabilities = {
 
 export type OrganizeApplyResult = {
   ok: boolean
+  /** 元に戻すときの番号。1 枚も動かなければ null */
+  batch_id: string | null
   moved: number
   failed_ids: number[]
   folders: Array<{ name: string; path: string; moved: number; failed_ids: number[]; error?: string }>

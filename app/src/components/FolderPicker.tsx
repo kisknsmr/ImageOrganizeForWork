@@ -156,7 +156,7 @@ export function FolderPicker({
             {scanCheck.data.total > 0
               ? `（登録済み ${scanCheck.data.total.toLocaleString()} 件` +
                 (scanCheck.data.total > (scanCheck.data.scan_scope ?? scanCheck.data.total)
-                  ? `、うち _AI_ 内 ${(scanCheck.data.total - (scanCheck.data.scan_scope ?? 0)).toLocaleString()} 件`
+                  ? `、うち対象外（_AI_・_MY_）${(scanCheck.data.total - (scanCheck.data.scan_scope ?? 0)).toLocaleString()} 件`
                   : '') +
                 ((scanCheck.data.new_on_disk ?? 0) > 0
                   ? ` / 未取込 +${(scanCheck.data.new_on_disk ?? 0).toLocaleString()} 件`

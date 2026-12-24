@@ -1,0 +1,208 @@
+/* ---------------------------------------------------------------------
+ * 16. まとめて移す
+ * ------------------------------------------------------------------- */
+
+.bulk-targets {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 10px 12px;
+}
+
+.bulk-targets-arrow {
+  height: var(--control-height);
+  line-height: var(--control-height);
+  color: var(--ink-3);
+  font-size: 1.1rem;
+}
+
+/* 右の「どこへ」の一覧は、広く出せるように左へ伸ばす */
+.bulk-targets .folder-select-panel {
+  width: max(100%, min(720px, 60vw));
+}
+
+.bulk-targets > .ctrl-field:nth-child(3) .folder-select-panel {
+  left: auto;
+  right: 0;
+}
+
+.bulk-targets-note {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin: 0;
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+
+.folder-select-item.create {
+  flex-shrink: 0;
+  border-color: var(--line-strong);
+  color: var(--amber-hi);
+}
+
+.bulk-find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.bulk-find-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 0.84rem;
+  color: var(--ink-2);
+}
+
+.bulk-find-line > select.input {
+  width: auto;
+  max-width: 340px;
+}
+
+.bulk-find-line > .bulk-find-word {
+  width: 130px;
+}
+
+.bulk-find-names {
+  max-width: 360px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* --- 1 日ぶんのカード --- */
+
+.day-card .ai-cat-check {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.day-card-from {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.8rem;
+}
+
+.day-card-from > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.link-button {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--amber-hi);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.link-button:hover {
+  text-decoration: underline;
+}
+
+/* --- 写真を 1 枚ずつ選ぶ窓 --- */
+
+.group-viewer-hint {
+  margin: 0 0 8px;
+  font-size: 0.82rem;
+}
+
+.group-viewer-item {
+  position: relative;
+  border-radius: var(--md-shape-xs);
+}
+
+.group-viewer-item.selected {
+  outline: 3px solid var(--amber);
+}
+
+/* 小さい四角を狙わなくても押せるように、まわりも押せる範囲にする */
+.group-viewer-check {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  padding: 8px 16px 16px 8px;
+  cursor: pointer;
+}
+
+.group-viewer-check input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--amber);
+  cursor: pointer;
+}
+
+.group-viewer-pick.on {
+  border-color: var(--amber);
+  color: var(--amber-hi);
+}
+
+.recent-moves-more {
+  align-self: flex-start;
+  font-size: 0.84rem;
+}
+
+/* --- 下に貼り付く操作欄。写真が少ない日でも、いつも画面のいちばん下に置く --- */
+
+.content:has(.bulk-page) {
+  display: flex;
+  flex-direction: column;
+}
+
+.content:has(.bulk-page) > .page-transition {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.bulk-page {
+  padding-bottom: 10px;
+  flex: 1 0 auto;
+}
+
+.bulk-bar {
+  position: sticky;
+  margin-top: auto;
+  bottom: 10px;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 14px;
+  border-radius: var(--md-shape-md);
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--md-elevation-3);
+}
+
+.bulk-bar-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.bulk-bar-text > .muted {
+  font-size: 0.8rem;
+}
+
+/* 進み具合の表示が、操作欄の「元に戻す」に重ならないように上へずらす */
+.app-frame:has(.bulk-bar) .job-dock {
+  bottom: 92px;
+}

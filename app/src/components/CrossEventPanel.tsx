@@ -2,7 +2,7 @@ import { type CrossEventPanelProps, useCrossEvent } from './cross-event/useCross
 import { FolderStep } from './cross-event/FolderStep'
 import { ParamsStep } from './cross-event/ParamsStep'
 import { EventCardsStep } from './cross-event/EventCardsStep'
-import { MoveHistoryStep } from './cross-event/MoveHistoryStep'
+import { RecentMoves } from './RecentMoves'
 
 export function CrossEventPanel(props: CrossEventPanelProps) {
   const vm = useCrossEvent(props)
@@ -19,7 +19,13 @@ export function CrossEventPanel(props: CrossEventPanelProps) {
       <EventCardsStep vm={vm} />
 
       {/* Step 4: 移動履歴（フォルダを開く / Undo） */}
-      <MoveHistoryStep vm={vm} />
+      <RecentMoves
+        batches={vm.recentBatches}
+        disabled={vm.busy}
+        onUndo={(batchId) => vm.undoMutation.mutate(batchId)}
+        onOpen={vm.openInExplorer}
+        note="（リンクで入れた写真は、リンクだけを消します）"
+      />
     </>
   )
 }

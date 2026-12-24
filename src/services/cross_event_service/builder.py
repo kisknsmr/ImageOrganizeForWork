@@ -12,7 +12,7 @@ from typing import Optional
 from src.config import config
 from src.database import DatabaseManager
 from src.services.organize_service import sanitize_folder_name
-from src.utils import is_in_ai_folder
+from src.utils import USER_FOLDER_PREFIX, is_in_ai_folder, strip_folder_mark
 
 from .exif import (
     _parse_filename_timestamp,
@@ -97,6 +97,9 @@ def build_cross_events(
             # 対象フォルダ内の既存サブフォルダ（既にまとめ済み）は引き寄せ対象にしない
             if os.path.normcase(p).startswith(target_key + os.sep):
                 continue
+            # 自分で作ったフォルダ（_MY_）の写真は、人が決めた置き場所なので引き寄せない
+            if is_in_ai_folder(p, USER_FOLDER_PREFIX):
+                continue
             in_ai = is_in_ai_folder(p, config.AI_FOLDER_PREFIX)
             if effective_source == "unsorted" and in_ai:
                 continue
@@ -165,12 +168,7 @@ def build_cross_events(
             singletons_count += len(cl)
 
     # テーマ名（_AI_ゴルフ → ゴルフ）
-    base_dir_name = os.path.basename(norm_target)
-    theme_name = (
-        base_dir_name[len(config.AI_FOLDER_PREFIX) :]
-        if base_dir_name.startswith(config.AI_FOLDER_PREFIX)
-        else base_dir_name
-    )
+    theme_name = strip_folder_mark(os.path.basename(norm_target))
 
     # 各イベントの時間帯・代表 GPS・キャッシュ済み場所名を算出
     event_metas: list[dict] = []

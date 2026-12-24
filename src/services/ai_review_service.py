@@ -7,7 +7,7 @@ from typing import Optional
 
 from src.config import config
 from src.database import DatabaseManager
-from src.utils import AI_PEOPLE_PREFIX, is_ai_sorted_dirname
+from src.utils import AI_PEOPLE_PREFIX, USER_FOLDER_PREFIX, is_ai_sorted_dirname, strip_folder_mark
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +63,7 @@ def list_sorted_folders(db: DatabaseManager, include_videos: bool = False) -> li
     """
     現在のライブラリ配下にある AI 分類済みフォルダ一式を返す。
       - kind="category": _AI_<カテゴリー名> および カテゴリー別/<カテゴリー名>
+      - kind="mine"    : _MY_<名前>（自分で作ったフォルダ）
       - kind="event"   : _AI_<カテゴリー名> 配下のイベントサブフォルダ
       - kind="people"  : _AI_人物_<名前>
     """
@@ -162,14 +163,16 @@ def list_sorted_folders(db: DatabaseManager, include_videos: bool = False) -> li
             dirnames[:] = []
             continue
 
-        # 2. AI カテゴリーフォルダ（_AI_* または カテゴリー別 配下）
+        # 2. AI カテゴリーフォルダ（_AI_* または カテゴリー別 配下）と、自分で作ったフォルダ（_MY_*）
+        is_mine = base.startswith(USER_FOLDER_PREFIX)
         is_ai_cat = (
-            is_ai_sorted_dirname(base, prefix)
+            is_mine
+            or is_ai_sorted_dirname(base, prefix)
             or (parent_base == "カテゴリー別" and dirpath != norm_root)
         )
         if is_ai_cat:
-            clean_cat = base[len(prefix) :] if base.startswith(prefix) else base
-            _collect_folder(dirpath, kind="category", display_name=clean_cat or base)
+            clean_cat = strip_folder_mark(base)
+            _collect_folder(dirpath, kind="mine" if is_mine else "category", display_name=clean_cat)
             # 配下のイベントサブフォルダも列挙する
             for sub_dir, sub_names, _sub_files in os.walk(dirpath):
                 if sub_dir == dirpath:
@@ -179,8 +182,8 @@ def list_sorted_folders(db: DatabaseManager, include_videos: bool = False) -> li
                 _collect_folder(
                     sub_dir,
                     kind="event",
-                    display_name=f"{clean_cat or base} / {sub_base}",
-                    parent_category=clean_cat or base,
+                    display_name=f"{clean_cat} / {sub_base}",
+                    parent_category=clean_cat,
                 )
                 sub_names[:] = [d for d in sorted(sub_names) if not d.startswith(".")]
             dirnames[:] = []
@@ -188,7 +191,7 @@ def list_sorted_folders(db: DatabaseManager, include_videos: bool = False) -> li
 
         dirnames[:] = [d for d in sorted(dirnames) if not d.startswith(".")]
 
-    kind_order = {"category": 0, "event": 1, "people": 2}
+    kind_order = {"category": 0, "mine": 1, "event": 2, "people": 3}
     results.sort(key=lambda r: (kind_order.get(r["kind"], 9), -r["file_count"], r["display_name"]))
     return results
 

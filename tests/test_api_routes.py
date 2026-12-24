@@ -61,6 +61,10 @@ EXPECTED_ROUTES = [
     ('DELETE', '/api/files/{file_id}'),
     ('GET', '/api/files/{file_id}/permanent-delete-check'),
     ('POST', '/api/files/{file_id}/permanent-delete'),
+    ('GET', '/api/bulk-move/folders'),
+    ('GET', '/api/bulk-move/photos'),
+    ('POST', '/api/bulk-move/similar'),
+    ('POST', '/api/bulk-move/start'),
     ('GET', '/api/folders'),
     ('POST', '/api/folders'),
     ('POST', '/api/folders/open'),
@@ -149,7 +153,7 @@ class TestApiRoutes(unittest.TestCase):
         )
 
     def test_route_table_unchanged(self):
-        self.assertEqual(len(EXPECTED_ROUTES), 80)
+        self.assertEqual(len(EXPECTED_ROUTES), 84)
         actual = {(method, route.path) for route in _api_routes() for method in route.methods}
         self.assertEqual(actual, set(EXPECTED_ROUTES))
 
