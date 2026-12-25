@@ -10,6 +10,7 @@ from ...services import ai_category_service, ai_review_service
 from .. import state
 from ..schemas import (
     AiCategoryApplyRequest,
+    AiRegroupRequest,
     AiReviewCancelFilesRequest,
     AiReviewCancelFolderRequest,
     CustomConceptRequest,
@@ -124,6 +125,18 @@ def ai_categories_discover(
         only_unsorted=only_unsorted,
         max_preview_items=max_preview_items,
         include_videos=include_videos,
+    )
+
+
+@router.post("/api/ai/categories/regroup")
+def ai_categories_regroup(payload: AiRegroupRequest) -> dict:
+    """渡された写真だけをまとめ直した候補を返す（写真も記録も変えない）。"""
+    return ai_category_service.regroup_photos(
+        state.db,
+        payload.file_ids,
+        photos_per_group=payload.photos_per_group,
+        min_similarity=payload.min_similarity,
+        min_count=payload.min_count,
     )
 
 

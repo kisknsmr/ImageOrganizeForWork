@@ -42,8 +42,8 @@ class MoveHistoryMixin(DatabaseBase):
                 logger.error(f"record_move_history error: {e}")
                 return 0
 
-    def get_recent_move_batches(self, limit: int = 10) -> List[dict]:
-        """直近のカテゴリー移動バッチ一覧を返す。"""
+    def get_recent_move_batches(self, limit: int = 10, name_prefix: str = "") -> List[dict]:
+        """直近の移動バッチ一覧を返す（name_prefix を渡すと、その文字で始まるフォルダへの移動だけ）。"""
         with self.lock:
             try:
                 rows = self.conn.execute(
@@ -51,10 +51,11 @@ class MoveHistoryMixin(DatabaseBase):
                               GROUP_CONCAT(DISTINCT category_name) AS cats,
                               MIN(dest_path) AS sample_dest
                        FROM move_history
+                       WHERE substr(COALESCE(category_name, ''), 1, ?) = ?
                        GROUP BY batch_id
                        ORDER BY ts DESC
                        LIMIT ?""",
-                    (limit,),
+                    (len(name_prefix), name_prefix, limit),
                 ).fetchall()
                 batches: List[dict] = []
                 for r in rows:

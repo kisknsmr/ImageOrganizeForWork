@@ -114,9 +114,22 @@ class AiCategoryApplyRequest(BaseModel):
     categories: list[AiCategoryApplyItem] = Field(..., min_length=1)
 
 
+class AiRegroupRequest(BaseModel):
+    file_ids: list[int] = Field(..., min_length=1)
+    photos_per_group: int = Field(30, ge=2, le=500)
+    min_similarity: float = Field(0.8, ge=0.5, le=0.99)
+    min_count: int = Field(5, ge=2, le=500)
+
+
 class FaceClusterRequest(BaseModel):
-    similarity_threshold: float = Field(0.42, ge=0.25, le=0.75)
+    #: 省くと、使っている AI に合うおすすめの値
+    similarity_threshold: Optional[float] = Field(None, ge=0.25, le=0.75)
     min_faces: int = Field(2, ge=1, le=50)
+    merge_similar: bool = False
+
+
+class PeopleHighQualityRequest(BaseModel):
+    enabled: bool
 
 
 class PersonRenameRequest(BaseModel):
@@ -132,7 +145,16 @@ class PeopleMergeRequest(BaseModel):
     source_person_ids: list[int] = Field(..., min_length=1)
 
 
+class PeopleDifferentRequest(BaseModel):
+    person_ids: list[int] = Field(..., min_length=2, max_length=2)
+
+
+class PeopleDifferentUndoRequest(BaseModel):
+    face_ids: list[int] = Field(..., min_length=2, max_length=2)
+
+
 class PeopleExportItem(BaseModel):
+    id: Optional[int] = None
     name: str = Field(..., min_length=1)
     file_ids: list[int] = Field(..., min_length=1)
 

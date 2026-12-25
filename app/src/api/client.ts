@@ -2,6 +2,7 @@ import type {
   AiCapabilities,
   AiCategoryApplyResult,
   AiDiscoverResponse,
+  AiRegroupResponse,
   AiMoveBatch,
   AiReviewCancelResult,
   AiReviewFilesResponse,
@@ -33,10 +34,14 @@ import type {
   PeopleCapabilities,
   PeopleExportMode,
   PeopleExportResult,
+  PeopleHighQuality,
   PeopleListResponse,
+  PeopleMerge,
+  PeopleMergeResult,
   PeopleUndoResult,
   PreprocessCheck,
   PreprocessMode,
+  SamePersonPair,
   ScanCheck,
   ScanJob,
   SimilarResponse,
@@ -219,6 +224,20 @@ export const api = {
     if (opts.maxPreviewItems != null) p.set('max_preview_items', String(opts.maxPreviewItems))
     return request<AiDiscoverResponse>(`/api/ai/categories/discover?${p.toString()}`)
   },
+  /** 渡した写真だけを、条件を変えてまとめ直す（写真も記録も変えない） */
+  aiRegroup: (
+    fileIds: number[],
+    opts: { photosPerGroup: number; minSimilarity: number; minCount: number },
+  ) =>
+    request<AiRegroupResponse>('/api/ai/categories/regroup', {
+      method: 'POST',
+      body: JSON.stringify({
+        file_ids: fileIds,
+        photos_per_group: opts.photosPerGroup,
+        min_similarity: opts.minSimilarity,
+        min_count: opts.minCount,
+      }),
+    }),
   aiAddConcept: (name: string, prompt?: string) =>
     request<{ ok: boolean; name: string; prompt?: string | null }>('/api/ai/concepts', {
       method: 'POST',
@@ -309,12 +328,18 @@ export const api = {
     request<PeopleCapabilities>(
       `/api/people/capabilities?include_videos=${includeVideos ? 'true' : 'false'}`,
     ),
-  peopleScanStart: (similarityThreshold = 0.42, minFaces = 2, includeVideos = false) =>
+  /** similarityThreshold が null なら、使っている AI に合うおすすめの値にする */
+  peopleScanStart: (
+    similarityThreshold: number | null,
+    minFaces: number,
+    mergeSimilar: boolean,
+    includeVideos = false,
+  ) =>
     request<{ started: boolean; pending?: number; message?: string; job: ScanJob }>(
-      `/api/people/scan/start?similarity_threshold=${similarityThreshold}&min_faces=${minFaces}&include_videos=${includeVideos ? 'true' : 'false'}`,
+      `/api/people/scan/start?${similarityThreshold === null ? '' : `similarity_threshold=${similarityThreshold}&`}min_faces=${minFaces}&merge_similar=${mergeSimilar}&include_videos=${includeVideos ? 'true' : 'false'}`,
       { method: 'POST' },
     ),
-  peopleCluster: (similarityThreshold: number, minFaces: number) =>
+  peopleCluster: (similarityThreshold: number | null, minFaces: number, mergeSimilar: boolean) =>
     request<{
       ok: boolean
       total_faces: number
@@ -323,7 +348,16 @@ export const api = {
       unassigned_faces: number
     }>('/api/people/cluster', {
       method: 'POST',
-      body: JSON.stringify({ similarity_threshold: similarityThreshold, min_faces: minFaces }),
+      body: JSON.stringify({
+        similarity_threshold: similarityThreshold,
+        min_faces: minFaces,
+        merge_similar: mergeSimilar,
+      }),
+    }),
+  peopleHighQuality: (enabled: boolean) =>
+    request<PeopleHighQuality>('/api/people/high-quality', {
+      method: 'POST',
+      body: JSON.stringify({ enabled }),
     }),
   peopleList: (includeIgnored = false, includeVideos = false) =>
     request<PeopleListResponse>(
@@ -340,14 +374,33 @@ export const api = {
       body: JSON.stringify({ ignored }),
     }),
   peopleMerge: (targetPersonId: number, sourcePersonIds: number[]) =>
-    request<{ ok: boolean; target_person_id: number; merged_faces: number }>('/api/people/merge', {
+    request<PeopleMergeResult>('/api/people/merge', {
       method: 'POST',
       body: JSON.stringify({ target_person_id: targetPersonId, source_person_ids: sourcePersonIds }),
+    }),
+  peopleMerges: () => request<{ merges: PeopleMerge[] }>('/api/people/merges'),
+  peopleMergeUndo: (mergeId: number) =>
+    request<{ ok: boolean; restored_faces: number; returned_files: number; failed_files: number }>(
+      `/api/people/merges/${mergeId}/undo`,
+      { method: 'POST' },
+    ),
+  peopleSameCandidates: () =>
+    request<{ total: number; pairs: SamePersonPair[] }>('/api/people/same-candidates'),
+  /** 「別の人」と答える。返ってくる顔の番号は、答えを取り消すときに使う */
+  peopleDifferent: (personIds: [number, number]) =>
+    request<{ ok: boolean; face_ids: number[] }>('/api/people/different', {
+      method: 'POST',
+      body: JSON.stringify({ person_ids: personIds }),
+    }),
+  peopleDifferentUndo: (faceIds: number[]) =>
+    request<{ ok: boolean }>('/api/people/different/undo', {
+      method: 'POST',
+      body: JSON.stringify({ face_ids: faceIds }),
     }),
   peopleExport: (
     destinationRoot: string,
     mode: PeopleExportMode,
-    people: Array<{ name: string; file_ids: number[] }>,
+    people: Array<{ id: number; name: string; file_ids: number[] }>,
   ) =>
     request<PeopleExportResult>('/api/people/export', {
       method: 'POST',
@@ -356,7 +409,7 @@ export const api = {
   peopleExportStart: (
     destinationRoot: string,
     mode: PeopleExportMode,
-    people: Array<{ name: string; file_ids: number[] }>,
+    people: Array<{ id: number; name: string; file_ids: number[] }>,
   ) =>
     request<{ started: boolean; total: number; job: ScanJob }>('/api/people/export/start', {
       method: 'POST',

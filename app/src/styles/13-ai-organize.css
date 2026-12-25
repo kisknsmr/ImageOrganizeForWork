@@ -403,8 +403,20 @@
   gap: 6px;
 }
 
-.ai-cat-thumbs.wide-strip {
-  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+.ai-unclassified-card .ai-cat-thumbs {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+
+/* 未分類の写真だけをまとめ直す条件 */
+.regroup-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+}
+
+.regroup-line select.input {
+  width: auto;
 }
 
 .ai-mini-thumb {

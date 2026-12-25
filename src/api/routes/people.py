@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, Response
 
@@ -12,7 +13,10 @@ from ..media import (
 )
 from ..schemas import (
     FaceClusterRequest,
+    PeopleDifferentRequest,
+    PeopleDifferentUndoRequest,
     PeopleExportRequest,
+    PeopleHighQualityRequest,
     PeopleMergeRequest,
     PersonIgnoreRequest,
     PersonRenameRequest,
@@ -22,7 +26,7 @@ router = APIRouter()
 
 
 def _run_face_scan(
-    similarity_threshold: float, min_faces: int, include_videos: bool = False
+    similarity_threshold: Optional[float], min_faces: int, include_videos: bool = False, merge_similar: bool = False
 ) -> None:
     result = face_service.run_face_scan_job(
         state.db,
@@ -32,6 +36,7 @@ def _run_face_scan(
         wait_if_paused=state.jobs.wait_if_paused,
         auto_cluster_threshold=similarity_threshold,
         auto_cluster_min_faces=min_faces,
+        auto_cluster_merge_similar=merge_similar,
         include_videos=include_videos,
     )
     state.jobs.set_result(result)
@@ -68,20 +73,43 @@ def _run_people_undo(batch_id: str) -> None:
 def people_capabilities(include_videos: bool = False) -> dict:
     caps = face_service.runtime_capabilities()
     scan_stats = state.db.get_face_scan_stats(face_service.FACE_MODEL_ID, include_videos=include_videos)
-    batches = state.db.get_recent_move_batches(limit=10)
+    batches = state.db.get_recent_move_batches(limit=10, name_prefix=face_service.AI_PEOPLE_PREFIX)
     return {
         **caps,
         "scan_stats": scan_stats,
         "destination_default": face_service.default_people_destination(state.db),
         "recent_batches": batches,
+        "high_quality": _high_quality_status(),
     }
+
+
+def _high_quality_status() -> dict:
+    """高精度モードの入り切りと、準備の残り。recommended_similarity は、今使っている AI に合う値。"""
+    pending = state.db.count_files_needing_face_hq(face_service.FACE_MODEL_ID)
+    enabled = state.db.is_face_hq_enabled()
+    return {
+        "enabled": enabled,
+        "pending_files": pending,
+        "active": enabled and pending == 0,
+        "recommended_similarity": face_service.recommended_similarity(state.db),
+    }
+
+
+@router.post("/api/people/high-quality")
+def people_high_quality(payload: PeopleHighQualityRequest) -> dict:
+    """高精度モードの入り切り。読み直しは、このあとの顔スキャンで行う。"""
+    if state.jobs.snapshot()["running"]:
+        raise HTTPException(status_code=409, detail="ジョブ実行中は切り替えできません")
+    state.db.set_face_hq_enabled(payload.enabled)
+    return _high_quality_status()
 
 
 @router.post("/api/people/scan/start")
 def people_scan_start(
-    similarity_threshold: float = Query(0.42, ge=0.25, le=0.75),
+    similarity_threshold: Optional[float] = Query(None, ge=0.25, le=0.75),
     min_faces: int = Query(2, ge=1, le=50),
     include_videos: bool = False,
+    merge_similar: bool = False,
 ) -> dict:
     caps = face_service.runtime_capabilities()
     if not caps["available"]:
@@ -93,7 +121,7 @@ def people_scan_start(
             "message": "登録されたファイルがありません。先にフォルダをスキャンしてください。",
             "job": state.jobs.snapshot(),
         }
-    state.start_job("face_scan", _run_face_scan, similarity_threshold, min_faces, include_videos)
+    state.start_job("face_scan", _run_face_scan, similarity_threshold, min_faces, include_videos, merge_similar)
     return {"started": True, "pending": stats["pending"], "job": state.jobs.snapshot()}
 
 
@@ -105,6 +133,7 @@ def people_cluster(payload: FaceClusterRequest) -> dict:
         state.db,
         similarity_threshold=payload.similarity_threshold,
         min_faces=payload.min_faces,
+        merge_similar=payload.merge_similar,
     )
     return {"ok": True, **result}
 
@@ -147,8 +176,51 @@ def person_ignore(person_id: int, payload: PersonIgnoreRequest) -> dict:
 
 @router.post("/api/people/merge")
 def people_merge(payload: PeopleMergeRequest) -> dict:
-    moved_faces = state.db.merge_people(payload.target_person_id, payload.source_person_ids)
-    return {"ok": True, "target_person_id": payload.target_person_id, "merged_faces": moved_faces}
+    if state.jobs.snapshot()["running"]:
+        raise HTTPException(status_code=409, detail="ジョブ実行中は統合できません")
+    try:
+        result = face_service.merge_people(state.db, payload.target_person_id, payload.source_person_ids)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="人物が見つかりません。画面を開き直してください") from exc
+    return {"ok": True, "target_person_id": payload.target_person_id, **result}
+
+
+@router.get("/api/people/merges")
+def people_merges() -> dict:
+    return {"merges": state.db.list_people_merges()}
+
+
+@router.post("/api/people/merges/{merge_id}/undo")
+def people_merge_undo(merge_id: int) -> dict:
+    if state.jobs.snapshot()["running"]:
+        raise HTTPException(status_code=409, detail="ジョブ実行中は元に戻せません")
+    try:
+        result = face_service.undo_people_merge(state.db, merge_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="この統合は、もう元に戻してあります") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail="先に、このあとで行った統合を元に戻してください") from exc
+    return {"ok": True, **result}
+
+
+@router.get("/api/people/same-candidates")
+def people_same_candidates() -> dict:
+    return face_service.suggest_same_people(state.db)
+
+
+@router.post("/api/people/different")
+def people_different(payload: PeopleDifferentRequest) -> dict:
+    try:
+        faces = face_service.mark_different_people(state.db, *payload.person_ids)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="人物が見つかりません。画面を開き直してください") from exc
+    return {"ok": True, "face_ids": list(faces)}
+
+
+@router.post("/api/people/different/undo")
+def people_different_undo(payload: PeopleDifferentUndoRequest) -> dict:
+    state.db.unmark_different_faces(*payload.face_ids)
+    return {"ok": True}
 
 
 @router.post("/api/people/export")

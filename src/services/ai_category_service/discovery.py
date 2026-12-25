@@ -16,7 +16,7 @@ from .clip_engine import (
     _engine,
 )
 from .concepts import DEFAULT_CONCEPT_CATALOG, ConceptSpec
-from .moves import default_destination
+from .moves import default_destination, last_folder_number
 
 logger = logging.getLogger(__name__)
 
@@ -244,7 +244,8 @@ def discover_categories(
         clusters, unmatched_indices = _discover_unknown_clusters(
             matrix, unmatched_indices, min_cluster_size=max(5, min_category_count)
         )
-        for rank, cl in enumerate(clusters, start=1):
+        first = last_folder_number(db, "未命名グループ") + 1
+        for rank, cl in enumerate(clusters, start=first):
             c_indices = cl["indices"]
             c_scores = cl["scores"]
             file_ids = [raw_rows[idx][0] for idx in c_indices]
@@ -259,7 +260,9 @@ def discover_categories(
             ]
             categories.append(
                 {
-                    "id": f"cluster:{rank}",
+                    # 中心にいちばん近い写真の番号を使う。順番の番号だと、移したあとに別の組が
+                    # 同じ番号になり、画面で付けた名前まで受け継いでしまう
+                    "id": f"cluster:{file_ids[0]}",
                     "name": f"未命名グループ_{rank:02d}",
                     "source": "cluster",
                     "count": len(file_ids),

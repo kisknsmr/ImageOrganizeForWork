@@ -3,6 +3,7 @@ import { FaceScanStep } from './people/FaceScanStep'
 import { ClusterStep } from './people/ClusterStep'
 import { PeopleGridStep } from './people/PeopleGridStep'
 import { ExportHistoryStep } from './people/ExportHistoryStep'
+import { MergeHistoryStep } from './people/MergeHistoryStep'
 
 export function PeoplePage() {
   const vm = usePeople()
@@ -25,10 +26,13 @@ export function PeoplePage() {
       {/* Step 2: クラスタリング調整 & 出力コントロール */}
       <ClusterStep vm={vm} />
 
+      {/* 統合の履歴（Undo）。すぐ戻せるように、一覧の上に出す */}
+      <MergeHistoryStep vm={vm} />
+
       {/* Step 3: 人物カード一覧 */}
       <PeopleGridStep vm={vm} />
 
-      {/* Step 4: 人物フォルダ出力履歴（Undo） */}
+      {/* Step 4: 人物フォルダ出力の履歴（Undo） */}
       <ExportHistoryStep vm={vm} />
     </section>
   )

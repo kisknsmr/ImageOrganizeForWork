@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from typing import Optional
 
 from src.config import config
@@ -20,6 +21,16 @@ def default_destination(db: DatabaseManager) -> str:
     if not root:
         return ""
     return os.path.join(os.path.normpath(root), "カテゴリー別")
+
+
+def last_folder_number(db: DatabaseManager, stem: str) -> int:
+    """
+    「_AI_<stem>_03」のような番号つきフォルダのうち、いちばん大きい番号を返す（無ければ 0）。
+
+    新しい候補の番号をこの続きから付けないと、前に移したフォルダへ別の写真が混ざる。
+    """
+    pattern = re.compile(rf"[\\/]{re.escape(config.AI_FOLDER_PREFIX + stem)}_(\d+)[\\/]")
+    return max((int(n) for path in db.get_all_files() for n in pattern.findall(path)), default=0)
 
 
 def apply_category_plan(

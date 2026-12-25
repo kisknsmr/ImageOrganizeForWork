@@ -1,7 +1,10 @@
+import { useState } from 'react'
 import { Spinner } from '../../components/Spinner'
 import type { PeopleExportMode } from '../../types'
 import { isTauri } from '../../utils/env'
 import { cleanFolderPath, pickFolderDialog } from '../../utils/folderDialog'
+import { MergeDialog } from './MergeDialog'
+import { SamePersonDialog } from './SamePersonDialog'
 import type { PeopleVM } from './usePeople'
 
 export function ClusterStep({ vm }: { vm: PeopleVM }) {
@@ -11,6 +14,8 @@ export function ClusterStep({ vm }: { vm: PeopleVM }) {
     setSimilarity,
     minFaces,
     setMinFaces,
+    mergeSimilar,
+    setMergeSimilar,
     includeIgnored,
     setIncludeIgnored,
     exportMode,
@@ -26,11 +31,23 @@ export function ClusterStep({ vm }: { vm: PeopleVM }) {
     totalFaces,
     openInExplorer,
     runExport,
-    runMergeChecked,
+    people,
+    refreshPeople,
     busy,
   } = vm
+  const [dialog, setDialog] = useState<'merge' | 'same' | null>(null)
+  const othersNamed = people.some((p) => p.is_named && !checkedPeople.includes(p))
   return (
     <>
+      {dialog === 'merge' && <MergeDialog vm={vm} onClose={() => setDialog(null)} />}
+      {dialog === 'same' && (
+        <SamePersonDialog
+          onClose={() => {
+            setDialog(null)
+            refreshPeople()
+          }}
+        />
+      )}
       {totalFaces > 0 && (
         <div className="card ctrl-deck">
           {/* ① 顔グルーピング条件 */}
@@ -52,12 +69,21 @@ export function ClusterStep({ vm }: { vm: PeopleVM }) {
                 </button>
                 <button
                   type="button"
-                  className="button ghost"
-                  disabled={busy || checkedPeople.length < 2}
-                  onClick={runMergeChecked}
-                  title="同じ人が複数グループに分かれたとき、両方チェックして 1 人に統合します"
+                  className="button secondary"
+                  disabled={busy || people.length < 2}
+                  onClick={() => setDialog('same')}
+                  title="よく似ている人を 2 人ずつ並べます。見て「同じ人」「別の人」と答えるだけで、まとめられます"
                 >
-                  選択 {checkedPeople.length} 人を統合
+                  同じ人かも？を確かめる
+                </button>
+                <button
+                  type="button"
+                  className="button ghost"
+                  disabled={busy || checkedPeople.length === 0 || (checkedPeople.length < 2 && !othersNamed)}
+                  onClick={() => setDialog('merge')}
+                  title="同じ人が分かれているとき、チェックして 1 人にまとめます。まとめ先は次の画面で選べます"
+                >
+                  選択 {checkedPeople.length} 人を統合...
                 </button>
               </div>
             </div>
@@ -98,6 +124,17 @@ export function ClusterStep({ vm }: { vm: PeopleVM }) {
             </div>
 
             <div className="ctrl-toggles">
+              <label
+                className={`ctrl-toggle-chip ${mergeSimilar ? 'active' : ''}`}
+                title="再グルーピングのとき、顔がとてもよく似た組を 1 人にまとめます。同じ写真に何度も一緒に写る組と、「別の人」と答えた組はまとめません。違う人が混ざるときは、外して再グルーピングしてください"
+              >
+                <input
+                  type="checkbox"
+                  checked={mergeSimilar}
+                  onChange={(e) => setMergeSimilar(e.target.checked)}
+                />
+                <span>とてもよく似た組は自動で 1 人にまとめる</span>
+              </label>
               <label className={`ctrl-toggle-chip ${includeIgnored ? 'active' : ''}`}>
                 <input
                   type="checkbox"

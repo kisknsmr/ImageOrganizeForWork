@@ -16,6 +16,7 @@ PhotoSortX Phase 1 — ローカル ONNX CLIP による自動カテゴリー発�
   - clip_engine.py … ONNX CLIP エンジン（モデル読み込み・前処理・特徴ベクトル化）
   - embedding.py   … 全写真の特徴ベクトルを計算するジョブ
   - discovery.py   … カテゴリー候補と未知のまとまりの発見
+  - regroup.py     … 未分類の写真だけを、条件を変えてまとめ直す処理
   - moves.py       … カテゴリーフォルダへの移動と元に戻す処理
 """
 from __future__ import annotations
@@ -38,6 +39,7 @@ from .concepts import DEFAULT_CONCEPT_CATALOG, ConceptSpec
 from .discovery import discover_categories
 from .embedding import run_embedding_job
 from .moves import apply_category_plan, undo_move_batch
+from .regroup import regroup_photos
 
 __all__ = [
     "ConceptSpec",
@@ -49,6 +51,7 @@ __all__ = [
     "apply_category_plan",
     "discover_categories",
     "get_clip_engine",
+    "regroup_photos",
     "run_embedding_job",
     "runtime_capabilities",
     "undo_move_batch",

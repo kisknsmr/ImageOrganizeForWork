@@ -119,7 +119,9 @@ export function PeopleGridStep({ vm }: { vm: PeopleVM }) {
                   path: it.path,
                   contextLabel: `${prefix}${draft}`,
                 }))
-                const groupTitle = `${prefix}${draft}（${person.photo_count.toLocaleString()} 枚）`
+                const foldered = person.foldered_file_ids.length
+                const photoTotal = person.photo_count + foldered
+                const groupTitle = `${prefix}${draft}（${photoTotal.toLocaleString()} 枚）`
                 // 顔の元になった写真。手元に無ければ、先頭の写真を出す
                 const facePhoto =
                   targets[person.items.findIndex((it) => it.face_id === person.representative_face_id)] ??
@@ -158,12 +160,20 @@ export function PeopleGridStep({ vm }: { vm: PeopleVM }) {
                       <div className="person-info">
                         <div className="person-badges">
                           <span
-                            className={`ai-badge ${person.is_named ? 'ai-badge-custom' : 'ai-badge-builtin'}`}
+                            className={`ai-badge ${person.kept ? 'ai-badge-custom' : 'ai-badge-builtin'}`}
+                            title={person.kept ? '再グルーピングしても、この人はそのまま残ります' : undefined}
                           >
-                            {person.ignored ? '非表示' : person.is_named ? '名前設定済' : '自動グループ'}
+                            {person.ignored
+                              ? '非表示'
+                              : person.is_named
+                                ? '名前設定済'
+                                : person.kept
+                                  ? '確定ずみ'
+                                  : '自動グループ'}
                           </span>
                           <span className="ai-cat-meta">
-                            <b>{person.photo_count.toLocaleString()}</b> 枚
+                            <b>{photoTotal.toLocaleString()}</b> 枚
+                            {foldered > 0 && `（移動ずみ ${foldered.toLocaleString()}）`}
                           </span>
                         </div>
 
@@ -204,7 +214,7 @@ export function PeopleGridStep({ vm }: { vm: PeopleVM }) {
                           <button
                             type="button"
                             className="button secondary person-act-btn"
-                            disabled={busy || !destRoot.trim()}
+                            disabled={busy || !destRoot.trim() || person.photo_count === 0}
                             onClick={() => runExport([person])}
                           >
                             {isExportingThis ? (
@@ -231,8 +241,8 @@ export function PeopleGridStep({ vm }: { vm: PeopleVM }) {
 
                     <MiniThumbs
                       targets={targets}
-                      total={person.photo_count}
-                      allIds={person.file_ids}
+                      total={photoTotal}
+                      allIds={[...person.file_ids, ...person.foldered_file_ids]}
                       slots={view.mode === 'grid' ? 8 : 4}
                       groupTitle={groupTitle}
                     />

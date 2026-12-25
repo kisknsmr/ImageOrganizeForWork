@@ -179,7 +179,7 @@ ImageOrganizeForWork/
 | 日時イベントまとめ | `pages/ai-organize/TimeGroupsTab.tsx` | `organize.py` | `organize_service.py`・`move_service.py`（移動と記録） | `move_history.py` |
 | まとめて移す | `pages/BulkMovePage.tsx`・`pages/bulk-move/` | `bulk_move.py` | `bulk_move_service.py`・`move_service.py`（移動と記録） | `move_history.py` |
 | クロス分類 | `components/CrossEventPanel.tsx`・`components/cross-event/` | `cross_events.py` | `cross_event_service/` | `exif_geo.py` |
-| 人物（顔） | `pages/PeoplePage.tsx`・`pages/people/` | `people.py` | `face_service/` | `faces.py`・`people.py` |
+| 人物（顔） | `pages/PeoplePage.tsx`・`pages/people/` | `people.py` | `face_service/` | `faces.py`・`people.py`・`people_merges.py` |
 | 設定 | `pages/SettingsPage.tsx` | `folders.py` | — | `settings.py` |
 | ジョブの進捗・中止 | `components/JobProgressDock.tsx`・`components/JobControls.tsx` | `jobs.py` | — | — |
 

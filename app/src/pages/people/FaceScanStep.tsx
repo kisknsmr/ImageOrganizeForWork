@@ -1,6 +1,7 @@
 import { JobControls } from '../../components/JobControls'
 import { LibraryTargetBar } from '../../components/LibraryTargetBar'
 import { Spinner } from '../../components/Spinner'
+import { HighQualityLine } from './HighQualityLine'
 import type { PeopleVM } from './usePeople'
 
 export function FaceScanStep({ vm }: { vm: PeopleVM }) {
@@ -85,6 +86,8 @@ export function FaceScanStep({ vm }: { vm: PeopleVM }) {
             )}
           </div>
         </div>
+
+        {totalFaces > 0 && !jobRunning && <HighQualityLine vm={vm} />}
 
         {jobRunning && (
           <div className="ai-job-bar">

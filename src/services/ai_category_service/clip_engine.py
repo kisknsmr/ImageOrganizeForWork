@@ -37,9 +37,9 @@ _CLIP_STD = np.array([0.26862954, 0.26130258, 0.27577711], dtype=np.float32).res
 def runtime_capabilities() -> dict:
     """ONNX CLIP 推論ランタイムの利用可否とプロバイダ情報を返す。"""
     try:
+        import huggingface_hub  # noqa: F401
         import onnxruntime as ort
         import tokenizers  # noqa: F401
-        import huggingface_hub  # noqa: F401
 
         providers = list(ort.get_available_providers())
         has_dml = "DmlExecutionProvider" in providers

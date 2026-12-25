@@ -10,8 +10,9 @@ export function usePeople() {
   const queryClient = useQueryClient()
   const { status, jobRunning, jobKindLabel, refetchStatus } = useJobStatus()
 
-  const [similarity, setSimilarity] = useState(0.42)
+  const [similarity, setSimilarity] = useState<number | null>(null)
   const [minFaces, setMinFaces] = useState(2)
+  const [mergeSimilar, setMergeSimilar] = useState(false)
   const [includeIgnored, setIncludeIgnored] = useState(false)
   const [includeVideos, setIncludeVideos] = useState(false)
   const [exportMode, setExportMode] = useState<PeopleExportMode>('hardlink')
@@ -31,6 +32,13 @@ export function usePeople() {
     queryFn: () => api.peopleList(includeIgnored, includeVideos),
     placeholderData: keepPreviousData,
   })
+
+  const mergesQuery = useQuery({ queryKey: ['people-merges'], queryFn: api.peopleMerges })
+  const refreshPeople = () => {
+    for (const key of ['people-list', 'people-capabilities', 'people-merges']) {
+      queryClient.invalidateQueries({ queryKey: [key] })
+    }
+  }
 
   // ジョブ終了・一時停止時に人物一覧と統計を再取得
   const isFaceScanning = jobRunning && status.data?.kind === 'face_scan'
@@ -53,7 +61,7 @@ export function usePeople() {
   }, [jobRunning, isPaused, queryClient])
 
   const startScan = useMutation({
-    mutationFn: () => api.peopleScanStart(similarity, minFaces, includeVideos),
+    mutationFn: () => api.peopleScanStart(similarity, minFaces, mergeSimilar, includeVideos),
     onSuccess: (res) => {
       if (res.started) {
         toast.success('顔スキャンを開始しました（完了時に自動グルーピングします）', '人物判定')
@@ -65,8 +73,24 @@ export function usePeople() {
     onError: (err) => toast.error(getApiErrorMessage(err), '顔スキャン開始に失敗しました'),
   })
 
+  // 入り切りしたら、続けて顔スキャンを動かす（足りない分だけ読み直し、最後に組み直す）
+  const highQualityMutation = useMutation({
+    mutationFn: async (enabled: boolean) => {
+      await api.peopleHighQuality(enabled)
+      return api.peopleScanStart(null, minFaces, mergeSimilar, includeVideos)
+    },
+    onSuccess: (_res, enabled) => {
+      toast.info(enabled ? '高精度モードの準備を始めました' : '高精度モードを切って、組み直します', '人物判定')
+      setSimilarity(null)
+      setSelectedIds({})
+      queryClient.invalidateQueries({ queryKey: ['people-capabilities'] })
+      refetchStatus()
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err), '高精度モードを切り替えられませんでした'),
+  })
+
   const recluster = useMutation({
-    mutationFn: () => api.peopleCluster(similarity, minFaces),
+    mutationFn: () => api.peopleCluster(similarity, minFaces, mergeSimilar),
     onSuccess: (res) => {
       toast.success(
         `${res.total_faces.toLocaleString()} 顔を ${res.people_count} 人に再グルーピングしました`,
@@ -103,12 +127,27 @@ export function usePeople() {
     mutationFn: ({ targetId, sourceIds }: { targetId: number; sourceIds: number[] }) =>
       api.peopleMerge(targetId, sourceIds),
     onSuccess: (res) => {
-      toast.success(`${res.merged_faces} 顔を 1 人に統合しました`, '人物統合')
+      const moved = res.moved_files > 0 ? `（人物フォルダの ${res.moved_files.toLocaleString()} 件も移しました）` : ''
+      toast.success(`${res.merged_faces.toLocaleString()} 顔を 1 人にまとめました${moved}`, '人物統合')
+      if (res.failed_files > 0) {
+        toast.warning(`人物フォルダの ${res.failed_files} 件は移せませんでした`, '人物統合')
+      }
       setSelectedIds({})
-      queryClient.invalidateQueries({ queryKey: ['people-list'] })
-      queryClient.invalidateQueries({ queryKey: ['people-capabilities'] })
+      refreshPeople()
     },
     onError: (err) => toast.error(getApiErrorMessage(err), '統合に失敗しました'),
+  })
+
+  const undoMergeMutation = useMutation({
+    mutationFn: (mergeId: number) => api.peopleMergeUndo(mergeId),
+    onSuccess: (res) => {
+      toast.success('統合を元に戻しました', '人物統合')
+      if (res.failed_files > 0) {
+        toast.warning(`人物フォルダの ${res.failed_files} 件は、元のフォルダへ返せませんでした`, '人物統合')
+      }
+      refreshPeople()
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err), '統合を元に戻せませんでした'),
   })
 
   const exportMutation = useMutation({
@@ -116,7 +155,7 @@ export function usePeople() {
       dest: string
       mode: PeopleExportMode
       personIds: number[]
-      people: Array<{ name: string; file_ids: number[] }>
+      people: Array<{ id: number; name: string; file_ids: number[] }>
     }) => api.peopleExportStart(payload.dest, payload.mode, payload.people),
     onSuccess: (res, vars) => {
       setExportingPersonIds(vars.personIds)
@@ -172,10 +211,16 @@ export function usePeople() {
       toast.warning('出力先フォルダを指定してください', '人物判定')
       return
     }
-    const payload = targets.map((p) => ({
+    // 写真が全部フォルダへ移してある人は、出すものが無い
+    const payload = targets.filter((p) => p.file_ids.length > 0).map((p) => ({
+      id: p.id,
       name: (draftNames[p.id] ?? p.name).trim() || p.name,
       file_ids: p.file_ids,
     }))
+    if (payload.length === 0) {
+      toast.info('選んだ人の写真は、全部フォルダへ移してあります', '人物判定')
+      return
+    }
     const totalPhotos = payload.reduce((s, p) => s + p.file_ids.length, 0)
     const modeDesc =
       exportMode === 'hardlink'
@@ -203,31 +248,14 @@ export function usePeople() {
     })
   }
 
-  const runMergeChecked = () => {
-    if (checkedPeople.length < 2) return
-    // 名前設定済みがあれば最優先、なければ写真枚数が最多の人物を統合先にする
-    const sorted = [...checkedPeople].sort(
-      (a, b) => Number(b.is_named) - Number(a.is_named) || b.photo_count - a.photo_count,
-    )
-    const target = sorted[0]
-    const sources = sorted.slice(1)
-    const ok = window.confirm(
-      `チェックした ${checkedPeople.length} グループを「${target.name}」へ 1 人に統合します。\n` +
-        `統合されるグループ: ${sources.map((s) => s.name).join('、')}\nよろしいですか？`,
-    )
-    if (!ok) return
-    mergeMutation.mutate({
-      targetId: target.id,
-      sourceIds: sources.map((s) => s.id),
-    })
-  }
-
   const busy =
     startScan.isPending ||
     recluster.isPending ||
+    highQualityMutation.isPending ||
     exportMutation.isPending ||
     undoMutation.isPending ||
     mergeMutation.isPending ||
+    undoMergeMutation.isPending ||
     jobRunning
 
   const peopleBatches = (caps.data?.recent_batches ?? []).filter((b) =>
@@ -239,10 +267,14 @@ export function usePeople() {
     jobRunning,
     jobKindLabel,
     refetchStatus,
-    similarity,
+    similarity: similarity ?? caps.data?.high_quality.recommended_similarity ?? 0.5,
     setSimilarity,
+    highQuality: caps.data?.high_quality,
+    highQualityMutation,
     minFaces,
     setMinFaces,
+    mergeSimilar,
+    setMergeSimilar,
     includeIgnored,
     setIncludeIgnored,
     includeVideos,
@@ -279,7 +311,10 @@ export function usePeople() {
     scanPct,
     openInExplorer,
     runExport,
-    runMergeChecked,
+    mergeMutation,
+    undoMergeMutation,
+    merges: mergesQuery.data?.merges ?? [],
+    refreshPeople,
     busy,
     peopleBatches,
   }

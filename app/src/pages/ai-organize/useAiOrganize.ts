@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { useJobStatus } from '../../components/useJobStatus'
 import { getApiErrorMessage, useToast } from '../../components/useToast'
-import type { AiDiscoveredCategory, OrganizeGroup, OrganizeUnit } from '../../types'
+import type { AiDiscoveredCategory, AiRegroupResponse, OrganizeGroup, OrganizeUnit } from '../../types'
 
 export type OrganizeTab = 'ai' | 'cross' | 'time'
 
@@ -26,6 +26,9 @@ export function useAiOrganize() {
   const [newConceptName, setNewConceptName] = useState('')
   const [newConceptPrompt, setNewConceptPrompt] = useState('')
   const [showAddConcept, setShowAddConcept] = useState(false)
+  // 未分類の写真だけをまとめ直した結果。条件を変えて、もう一度押すまで変えない
+  const [regroupOptions, setRegroupOptions] = useState({ photosPerGroup: 30, minSimilarity: 0.8, minCount: 5 })
+  const [regroupResult, setRegroupResult] = useState<AiRegroupResponse | null>(null)
 
   // --- 既存: 日時イベントまとめ state ---
   const [timeUnit, setTimeUnit] = useState<OrganizeUnit>('day')
@@ -144,7 +147,38 @@ export function useAiOrganize() {
     onError: (err) => toast.error(getApiErrorMessage(err), '元に戻す処理の開始に失敗しました'),
   })
 
-  const categories = useMemo(() => discover.data?.categories ?? [], [discover.data])
+  const discovered = useMemo(() => discover.data?.categories ?? [], [discover.data])
+  const unclassified = useMemo(() => discover.data?.unclassified_ids ?? [], [discover.data])
+  const regroup = useMutation({
+    mutationFn: () => api.aiRegroup(unclassified, regroupOptions),
+    onSuccess: (res) => {
+      setRegroupResult(res)
+      // 前のまとめ直しで付けたチェックは、中身が変わるので外す
+      setAiIncluded((prev) =>
+        Object.fromEntries(Object.entries(prev).filter(([id]) => !id.startsWith('regroup:'))),
+      )
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err), 'まとめ直しに失敗しました'),
+  })
+  // 移した写真や、上の候補に入った写真は除く。残りの組は、見ていたときのまま動かさない
+  const regrouped = useMemo(() => {
+    const free = new Set(unclassified)
+    return (regroupResult?.categories ?? []).flatMap((cat) => {
+      const ids = cat.file_ids.filter((id) => free.has(id))
+      if (ids.length === 0) return []
+      return [{ ...cat, file_ids: ids, count: ids.length, items: cat.items.filter((it) => free.has(it.id)) }]
+    })
+  }, [regroupResult, unclassified])
+  const leftoverIds = useMemo(() => {
+    const used = new Set(regrouped.flatMap((cat) => cat.file_ids))
+    return unclassified.filter((id) => !used.has(id))
+  }, [regrouped, unclassified])
+  const leftoverItems = useMemo(() => {
+    const left = new Set(leftoverIds)
+    const items = [...(regroupResult?.remaining_items ?? []), ...(discover.data?.unclassified_items ?? [])]
+    return items.filter((it, i) => left.has(it.id) && items.findIndex((x) => x.id === it.id) === i)
+  }, [regroupResult, discover.data, leftoverIds])
+  const categories = useMemo(() => [...discovered, ...regrouped], [discovered, regrouped])
   const aiPrefix = discover.data?.ai_folder_prefix ?? '_AI_'
   const withAiPrefix = (name: string) => {
     const trimmed = name.trim() || '無題'
@@ -298,6 +332,15 @@ export function useAiOrganize() {
     aiApply,
     undoBatch,
     categories,
+    discovered,
+    unclassified,
+    regrouped,
+    leftoverIds,
+    leftoverItems,
+    regroup,
+    regroupDone: regroupResult !== null,
+    regroupOptions,
+    setRegroupOptions,
     aiPrefix,
     withAiPrefix,
     isAiIncluded,

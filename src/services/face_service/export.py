@@ -13,6 +13,8 @@ from src.services.callbacks import PauseHook, ProgressCallback, StatusCallback, 
 from src.services.organize_service import sanitize_folder_name
 from src.utils import AI_PEOPLE_PREFIX, ensure_ai_folder_name
 
+from .merging import find_link
+
 logger = logging.getLogger(__name__)
 
 
@@ -111,6 +113,7 @@ def export_people_folders(
             continue
 
         folder_ok = 0
+        skipped_before = skipped
         for idx_in_person, fid in enumerate(file_ids, start=1):
             pause_wait()
             if stop():
@@ -145,9 +148,8 @@ def export_people_folders(
                 already_linked = False
                 if os.path.exists(candidate):
                     try:
-                        if os.path.samefile(src, candidate):
-                            skipped += 1
-                            already_linked = True
+                        already_linked = find_link(src, dest_dir) is not None
+                        skipped += already_linked
                     except OSError:
                         pass
                     if not already_linked:
@@ -189,6 +191,9 @@ def export_people_folders(
                     f"（{processed:,} / {total_files:,} 件）"
                 )
 
+        if item.get("id") is not None and (folder_ok or skipped > skipped_before):
+            # この人のフォルダを覚える。統合したときに中身をまとめるため
+            db.add_person_folder(int(item["id"]), dest_dir)
         folders_out.append({"name": folder_name, "path": dest_dir, "count": folder_ok})
         if stopped:
             break
@@ -288,6 +293,7 @@ def undo_people_export_batch(
                 removed_dirs += 1
         except OSError:
             pass
+    db.forget_person_folders([d for d in touched_dirs if not os.path.isdir(d)])
 
     prog(total, total)
     if removed_links > 0:

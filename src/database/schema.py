@@ -109,6 +109,25 @@ class SchemaMixin(DatabaseBase):
                 c.execute('CREATE INDEX IF NOT EXISTS idx_faces_file ON faces (file_id)')
                 c.execute('CREATE INDEX IF NOT EXISTS idx_faces_person ON faces (person_id)')
                 c.execute('CREATE INDEX IF NOT EXISTS idx_faces_model ON faces (model_name)')
+                # 高精度モード: 2 つ目の顔 AI の特徴。NULL はまだ、空は写真の中で見つけ直せなかった顔
+                self._migrate_add_column(c, 'faces', 'embedding_hq', 'BLOB')
+                # 1 = 組み直しのとき、アプリが名前付きなどの人へ自動で付けた顔。その人の見本には使わない
+                self._migrate_add_column(c, 'faces', 'auto_joined', 'INTEGER NOT NULL DEFAULT 0')
+                # 人物の統合の記録（元に戻すため）・人物フォルダの場所・「別人」と答えた顔の組
+                c.execute('''CREATE TABLE IF NOT EXISTS people_merges (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    target_person_id INTEGER NOT NULL,
+                    created_at REAL NOT NULL,
+                    detail TEXT NOT NULL)''')
+                c.execute('''CREATE TABLE IF NOT EXISTS people_folders (
+                    person_id INTEGER NOT NULL,
+                    folder TEXT NOT NULL,
+                    PRIMARY KEY(person_id, folder))''')
+                c.execute('''CREATE TABLE IF NOT EXISTS people_different (
+                    face_a INTEGER NOT NULL,
+                    face_b INTEGER NOT NULL,
+                    created_at REAL NOT NULL,
+                    PRIMARY KEY(face_a, face_b))''')
                 # Phase 3: EXIF 撮影日時・GPS メタデータキャッシュ（クロス分類用）
                 c.execute('''CREATE TABLE IF NOT EXISTS file_exif (
                     file_id INTEGER PRIMARY KEY,

@@ -17,6 +17,7 @@ from .file_queries import FileQueriesMixin
 from .file_registry import FileRegistryMixin
 from .move_history import MoveHistoryMixin
 from .people import PeopleMixin
+from .people_merges import PeopleMergesMixin
 from .schema import SchemaMixin
 from .settings import SettingsMixin
 from .triage import TriageMixin
@@ -37,6 +38,7 @@ class DatabaseManager(
     MoveHistoryMixin,
     FacesMixin,
     PeopleMixin,
+    PeopleMergesMixin,
     ExifGeoMixin,
 ):
     """

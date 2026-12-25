@@ -70,6 +70,13 @@ EXPECTED_DB_MEMBERS = {
     '_path_used_by_other', 'ai_exclusion_prefix', 'forget_undone_moves', 'get_scan_snapshot',
     'includes_ai_folders', 'refresh_changed_files', 'relink_moved_files', 'restore_from_trash',
     'set_include_ai_folders',
+    # 2026-12-26 追加: 人物の統合の記録（元に戻す）、人物フォルダの場所、「別人」の答え
+    '_person_snapshot', 'add_person_folder', 'forget_person_folders', 'get_different_faces',
+    'get_people_merge', 'get_person_folder_files', 'get_person_folder_names', 'get_person_folders',
+    'get_used_person_names', 'has_link_record', 'is_folder_of_other_person', 'list_people_merges',
+    'mark_different_faces', 'record_people_merge', 'save_people_merge_files',
+    'count_files_needing_face_hq', 'get_files_needing_face_hq', 'is_face_hq_enabled', 'save_face_hq',
+    'set_face_hq_enabled', 'undo_people_merge_rows', 'unmark_different_faces', 'update_move_destination',
 }
 
 #: 読み込み時に PIL の画素数上限（200MP 級の写真対策）を緩める処理

@@ -84,6 +84,7 @@ EXPECTED_ROUTES = [
     ('POST', '/api/ai/embed/start'),
     ('POST', '/api/ai/embed/reset'),
     ('GET', '/api/ai/categories/discover'),
+    ('POST', '/api/ai/categories/regroup'),
     ('GET', '/api/ai/concepts'),
     ('POST', '/api/ai/concepts'),
     ('DELETE', '/api/ai/concepts/{name}'),
@@ -97,6 +98,7 @@ EXPECTED_ROUTES = [
     ('POST', '/api/ai/review/cancel-files'),
     ('POST', '/api/ai/review/cancel-folder'),
     ('GET', '/api/people/capabilities'),
+    ('POST', '/api/people/high-quality'),
     ('POST', '/api/people/scan/start'),
     ('POST', '/api/people/cluster'),
     ('GET', '/api/people'),
@@ -104,6 +106,11 @@ EXPECTED_ROUTES = [
     ('POST', '/api/people/{person_id}/rename'),
     ('POST', '/api/people/{person_id}/ignore'),
     ('POST', '/api/people/merge'),
+    ('GET', '/api/people/merges'),
+    ('POST', '/api/people/merges/{merge_id}/undo'),
+    ('GET', '/api/people/same-candidates'),
+    ('POST', '/api/people/different'),
+    ('POST', '/api/people/different/undo'),
     ('POST', '/api/people/export'),
     ('POST', '/api/people/export/start'),
     ('POST', '/api/people/export/{batch_id}/undo'),
@@ -153,7 +160,7 @@ class TestApiRoutes(unittest.TestCase):
         )
 
     def test_route_table_unchanged(self):
-        self.assertEqual(len(EXPECTED_ROUTES), 84)
+        self.assertEqual(len(EXPECTED_ROUTES), 91)
         actual = {(method, route.path) for route in _api_routes() for method in route.methods}
         self.assertEqual(actual, set(EXPECTED_ROUTES))
 

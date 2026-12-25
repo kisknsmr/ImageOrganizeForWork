@@ -1,8 +1,9 @@
 """DatabaseManager の部品: 顔検出の結果（スキャン記録と顔データ）。"""
 import logging
+import os
 import sqlite3
 import time
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from src.utils import is_in_ai_folder, path_under_root
 
@@ -159,8 +160,8 @@ class FacesMixin(DatabaseBase):
                 logger.error(f"save_face_scan_batch error: {e}")
                 raise
 
-    def load_all_faces(self, model_name: str) -> List[Tuple[int, int, str, str, float, float, float, float, float, bytes, Optional[int]]]:
-        """現在のライブラリの全検出顔を返す。"""
+    def load_all_faces(self, model_name: str, include_foldered: bool = False) -> List[Tuple[int, int, str, str, float, float, float, float, float, bytes, Optional[int], Optional[bytes], int]]:
+        """現在のライブラリの全検出顔を返す（人物フォルダへ移した写真の顔は、include_foldered のときだけ）。"""
         from src.utils import AI_PEOPLE_PREFIX
 
         root_path = self.get_setting("root_path")
@@ -169,7 +170,8 @@ class FacesMixin(DatabaseBase):
                 rows = self.conn.execute(
                     """SELECT fc.id, fc.file_id, f.path, f.filename,
                               fc.bbox_x, fc.bbox_y, fc.bbox_w, fc.bbox_h,
-                              fc.det_score, fc.embedding, fc.person_id
+                              fc.det_score, fc.embedding, fc.person_id, fc.embedding_hq,
+                              fc.auto_joined
                        FROM faces fc
                        INNER JOIN files f ON f.id = fc.file_id
                        WHERE fc.model_name = ?
@@ -182,13 +184,50 @@ class FacesMixin(DatabaseBase):
                     path = row[2]
                     if root_path and not path_under_root(path, root_path):
                         continue
-                    if is_in_ai_folder(path, AI_PEOPLE_PREFIX):
+                    if not include_foldered and is_in_ai_folder(path, AI_PEOPLE_PREFIX):
                         continue
                     result.append(row)
                 return result
             except sqlite3.Error as e:
                 logger.error(f"load_all_faces error: {e}")
                 return []
+
+    # ------------------------------------------------------------------
+    # 高精度モード（2 つ目の顔 AI の特徴）
+    # ------------------------------------------------------------------
+    def is_face_hq_enabled(self) -> bool:
+        return self.get_setting("face_high_quality") == "1"
+
+    def set_face_hq_enabled(self, enabled: bool) -> None:
+        self.set_setting("face_high_quality", "1" if enabled else "0")
+
+    def get_files_needing_face_hq(
+        self, model_name: str
+    ) -> List[Tuple[str, str, Dict[int, Tuple[float, float, float, float]]]]:
+        """まだ高精度の特徴が無い顔のある写真を (パス, 拡張子, {顔の番号: 四角}) で返す。"""
+        files: Dict[int, Tuple[str, str, Dict[int, Tuple[float, float, float, float]]]] = {}
+        for row in self.load_all_faces(model_name, include_foldered=True):
+            if row[11] is None:
+                path = row[2]
+                entry = files.setdefault(row[1], (path, os.path.splitext(path)[1].lower(), {}))
+                entry[2][row[0]] = (row[4], row[5], row[6], row[7])
+        return list(files.values())
+
+    def count_files_needing_face_hq(self, model_name: str) -> int:
+        """画面が数秒ごとに聞くので、特徴の中身は読まずに数える。"""
+        root_path = self.get_setting("root_path")
+        with self.lock:
+            rows = self.conn.execute(
+                """SELECT DISTINCT f.id, f.path FROM faces fc INNER JOIN files f ON f.id = fc.file_id
+                   WHERE fc.embedding_hq IS NULL AND fc.model_name = ? AND f.status != 'trash'""",
+                (model_name,)).fetchall()
+        return sum(1 for _fid, path in rows if not root_path or path_under_root(path, root_path))
+
+    def save_face_hq(self, rows: List[Tuple[int, bytes]]) -> None:
+        with self.lock:
+            self.conn.executemany(
+                "UPDATE faces SET embedding_hq = ? WHERE id = ?", [(data, face_id) for face_id, data in rows])
+            self.conn.commit()
 
     def get_face_by_id(self, face_id: int) -> Optional[dict]:
         with self.lock:

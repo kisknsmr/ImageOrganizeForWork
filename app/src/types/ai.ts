@@ -42,13 +42,21 @@ export type AiCategoryPreviewItem = {
 export type AiDiscoveredCategory = {
   id: string
   name: string
-  source: 'builtin' | 'custom' | 'cluster'
+  source: 'builtin' | 'custom' | 'cluster' | 'regroup'
   count: number
   avg_score: number
   min_score: number
   max_score: number
   file_ids: number[]
   items: AiCategoryPreviewItem[]
+}
+
+/** 未分類の写真だけをまとめ直した結果 */
+export type AiRegroupResponse = {
+  categories: AiDiscoveredCategory[]
+  remaining_count: number
+  /** どの組にも入らなかった写真の見本 */
+  remaining_items: AiDiscoveredCategory['items']
 }
 
 export type AiDiscoverResponse = {
