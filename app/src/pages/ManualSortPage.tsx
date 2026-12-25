@@ -148,7 +148,7 @@ export function ManualSortPage() {
             onReset={pane.reset}
             isResizing={pane.isResizing}
           />
-          <PreviewPane item={previewItem} emptyMessage="写真を押すと、ここに大きく出ます。" />
+          <PreviewPane item={previewItem} />
           <FolderDropPanel
             folders={folders.data?.folders ?? []}
             libraryRoot={folders.data?.root_path}

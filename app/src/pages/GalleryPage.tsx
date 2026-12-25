@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import { FolderDropPanel } from '../components/FolderDropPanel'
 import { Pager } from '../components/Pager'
 import { PaneResizer } from '../components/PaneResizer'
+import { PickBox } from '../components/PickBox'
 import { PreviewPane } from '../components/PreviewPane'
 import { QueryState } from '../components/QueryState'
 import { ResizableLayout } from '../components/ResizableLayout'
@@ -102,15 +103,6 @@ export function GalleryPage() {
     selectedIds,
     setSelectedIds,
   )
-  /** ふつうに押すと大きく見る。Ctrl は 1 枚ずつ、Shift は前に押した写真からまとめて選ぶ */
-  const press = (item: FileItem, e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) => {
-    if (e.ctrlKey || e.metaKey || e.shiftKey) {
-      range.pick(item.id, e.shiftKey)
-    } else {
-      range.startFrom(item.id)
-      setSelected(item)
-    }
-  }
 
   return (
     <section className="page wide">
@@ -206,15 +198,19 @@ export function GalleryPage() {
                     className={`thumb-item gallery-card ${isSelected ? 'selected' : ''}`}
                     draggable
                     onDragStart={onDragStart(item.id)}
-                    aria-pressed={isSelected}
-                    onClick={(e) => press(item, e)}
+                    onClick={(e) => range.press(item.id, e, () => setSelected(item))}
                     onKeyDown={(e) => {
                       if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                         e.preventDefault()
-                        press(item, e)
+                        range.press(item.id, e, () => setSelected(item))
                       }
                     }}
                   >
+                    <PickBox
+                      checked={isSelected}
+                      label={item.filename}
+                      onPick={(shift) => range.pick(item.id, shift)}
+                    />
                     <div className="thumb-media">
                       {item.triage_status && (
                         <span

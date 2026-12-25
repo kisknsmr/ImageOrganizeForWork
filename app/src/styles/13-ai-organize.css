@@ -228,6 +228,12 @@
     box-shadow var(--md-duration-short) ease;
 }
 
+/* Shift を押しながら選ぶとき、文字や写真が青く反転すると、四角のまわりを押しても選べなくなる */
+.ai-cat-card,
+.time-card {
+  user-select: none;
+}
+
 .ai-cat-card.selected,
 .time-card.selected {
   border-color: rgba(232, 163, 61, 0.55);
@@ -296,13 +302,29 @@
   min-height: 24px;
 }
 
+/* 写真の四角（.pick-box）と同じ大きさにし、カードの左上の角までを押せる範囲にする */
 .ai-cat-check {
   user-select: none;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  justify-self: start;
+  gap: 9px;
   min-width: 0;
+  max-width: calc(100% + 19px);
+  margin: -11px -8px -8px -11px;
+  padding: 11px 8px 8px 11px;
   cursor: pointer;
+}
+
+.ai-cat-check input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border-radius: 3px;
+}
+
+.ai-cat-check:hover input[type='checkbox']:not(:disabled) {
+  box-shadow: 0 0 0 4px rgba(232, 163, 61, 0.6);
 }
 
 .ai-badge {

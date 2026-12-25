@@ -37,7 +37,7 @@ const TRIAGE_LABEL: Record<string, string> = {
  */
 export function PreviewPane({
   item,
-  emptyMessage = '写真をクリックすると、ここに大きめのプレビューと詳細データが表示されます',
+  emptyMessage = '写真を押すと、ここに大きく出ます。選ぶときは、写真の左上の四角を押します。',
   groupTitle,
   positionLabel,
   onPrev,

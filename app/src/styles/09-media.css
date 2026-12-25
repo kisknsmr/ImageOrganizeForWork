@@ -156,7 +156,7 @@
 .thumb-status-dot {
   position: absolute;
   top: 7px;
-  left: 7px;
+  right: 7px;
   z-index: 2;
   width: 10px;
   height: 10px;
@@ -231,25 +231,45 @@
   text-overflow: ellipsis;
 }
 
-.thumb-item.selected,
-.thumb-item.checkbox-card.selected,
-.checkbox-card:has(input[type='checkbox']:checked) {
+.thumb-item.selected {
   background: var(--panel-hi);
   border-color: var(--amber);
   box-shadow: 0 0 0 1px var(--amber), var(--md-elevation-2);
 }
 
-.checkbox-card input[type='checkbox'] {
+/* 左上の「選ぶ」四角。少し外しても選べるように、まわりも押せる範囲にする（四角 20px に対して 42px 四方） */
+.pick-box {
   position: absolute;
-  top: 10px;
-  right: 10px;
-  z-index: 2;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  padding: 11px;
+  cursor: pointer;
+}
+
+.pick-box input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
   margin: 0;
+  border-radius: 3px;
+  /* 明るい写真の上でも、四角の場所が分かるようにする */
+  box-shadow: 0 0 0 2px rgba(14, 12, 10, 0.6);
+}
+
+/* 押せる範囲に入ったら、四角を光らせて知らせる */
+.pick-box:hover input[type='checkbox']:not(:disabled) {
+  box-shadow: 0 0 0 4px rgba(232, 163, 61, 0.6);
+}
+
+.pick-box:has(input:disabled),
+.pick-box input:disabled {
+  cursor: default;
 }
 
 .thumb-list .thumb-item {
   display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) auto;
+  grid-template-columns: auto 42px minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   padding: 4px 12px;
@@ -266,12 +286,13 @@
   display: none !important;
 }
 
-.thumb-list .thumb-item.checkbox-card {
-  grid-template-columns: 22px 42px minmax(0, 1fr) auto;
-}
-
-.thumb-list .thumb-item.checkbox-card input[type='checkbox'] {
+/* リスト表示では、行の左端から写真の手前までを押せる範囲にする */
+.thumb-list .pick-box {
   position: static;
+  align-items: center;
+  height: 50px;
+  margin: -4px -12px -4px -12px;
+  padding: 0 12px;
 }
 
 .thumb-list .thumb-item img {

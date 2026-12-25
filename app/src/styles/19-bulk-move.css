@@ -119,29 +119,13 @@
 
 .group-viewer-item {
   position: relative;
+  /* Shift を押しながら選ぶとき、写真が青く反転すると、四角のまわりを押しても選べなくなる */
+  user-select: none;
   border-radius: var(--md-shape-xs);
 }
 
 .group-viewer-item.selected {
   outline: 3px solid var(--amber);
-}
-
-/* 小さい四角を狙わなくても押せるように、まわりも押せる範囲にする */
-.group-viewer-check {
-  position: absolute;
-  top: 0;
-  left: 0;
-  display: flex;
-  padding: 8px 16px 16px 8px;
-  cursor: pointer;
-}
-
-.group-viewer-check input {
-  width: 22px;
-  height: 22px;
-  margin: 0;
-  accent-color: var(--amber);
-  cursor: pointer;
 }
 
 .group-viewer-pick.on {

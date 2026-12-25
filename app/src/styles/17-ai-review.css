@@ -149,27 +149,6 @@
   box-shadow: 0 0 0 1px rgba(232, 163, 61, 0.4), var(--md-elevation-2);
 }
 
-.review-card-check {
-  position: absolute;
-  top: 6px;
-  left: 6px;
-  z-index: 3;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--md-shape-xs);
-  background: rgba(14, 12, 10, 0.76);
-  border: 1px solid rgba(255, 236, 208, 0.2);
-  cursor: pointer;
-}
-
-.review-card-check input[type='checkbox'] {
-  margin: 0;
-  accent-color: var(--amber);
-  cursor: pointer;
-}
-
 .review-link-pill {
   position: absolute;
   top: 6px;
@@ -211,21 +190,6 @@
 .review-quick-undo:hover:not(:disabled) {
   background: var(--discard);
   color: var(--md-on-error);
-}
-
-/* リスト表示では、小さい写真に重ならないようチェックを左に出す */
-.thumb-list .review-card {
-  grid-template-columns: 76px minmax(0, 1fr) auto;
-}
-
-.thumb-list .review-card .thumb-media {
-  margin-left: 34px;
-  overflow: visible;
-}
-
-.thumb-list .review-card-check {
-  top: 9px;
-  left: -34px;
 }
 
 .thumb-list .review-quick-undo {

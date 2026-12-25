@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { RANGE_HINT, useRangeSelect, withShift } from '../hooks/useRangeSelect'
+import { RANGE_HINT, useRangeSelect } from '../hooks/useRangeSelect'
+import { PickBox } from './PickBox'
 import { Thumb } from './Thumb'
 
 /** 一度に並べる枚数。多いまとまりは「もっと見る」で続きを出す */
@@ -159,22 +160,16 @@ export function GroupViewer({ ids, title, onClose, selection }: GroupViewerProps
                     type="button"
                     className={`ai-mini-thumb ai-mini-thumb-btn ${index === lastIndex ? 'is-previewing' : ''}`}
                     title="押すと大きく出します"
-                    onClick={(e) => {
-                      if (selection && (e.shiftKey || e.ctrlKey || e.metaKey)) range.pick(id, e.shiftKey)
-                      else openAt(index)
-                    }}
+                    onClick={(e) => range.press(id, e, () => openAt(index), selection != null)}
                   >
                     <Thumb id={id} alt={`${index + 1} 枚目`} compact />
                   </button>
                   {selection && (
-                    <label className="group-viewer-check">
-                      <input
-                        type="checkbox"
-                        checked={selected?.has(id) ?? false}
-                        aria-label={`${index + 1} 枚目を選ぶ`}
-                        onChange={(e) => range.pick(id, withShift(e))}
-                      />
-                    </label>
+                    <PickBox
+                      checked={selected?.has(id) ?? false}
+                      label={`${index + 1} 枚目`}
+                      onPick={(shift) => range.pick(id, shift)}
+                    />
                   )}
                 </div>
               ))}

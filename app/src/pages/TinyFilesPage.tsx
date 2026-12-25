@@ -120,7 +120,7 @@ export function TinyFilesPage() {
             onReset={pane.reset}
             isResizing={pane.isResizing}
           />
-          <PreviewPane item={previewItem} emptyMessage="写真を押すと、ここに大きく出ます。" />
+          <PreviewPane item={previewItem} />
         </ResizableLayout>
       )}
     </section>

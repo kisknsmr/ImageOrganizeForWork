@@ -207,6 +207,11 @@
   flex-wrap: wrap;
 }
 
+/* 枚数が多いときは折り返して、枠からはみ出さないようにする */
+.cross-companion-head > .ai-check-item {
+  white-space: normal;
+}
+
 .cross-source-pills {
   display: inline-flex;
   align-items: center;

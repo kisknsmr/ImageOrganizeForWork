@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { toFlags, useRangeSelect, withShift } from '../../hooks/useRangeSelect'
 import { useViewMode } from '../../hooks/useViewMode'
 import type { PreviewTarget } from '../../types'
@@ -9,6 +10,9 @@ import { QueryState } from '../QueryState'
 import { Thumb } from '../Thumb'
 import type { CrossEventVM } from './useCrossEvent'
 
+/** 一度に出すイベントの数。数百個をまとめて出すと、チェック 1 回に 0.5 秒ほどかかる */
+const EVENT_STEP = 60
+
 function formatTimeSpan(startIso: string | null, endIso: string | null): string {
   if (!startIso) return '日時不明'
   const datePart = startIso.slice(0, 10)
@@ -19,6 +23,7 @@ function formatTimeSpan(startIso: string | null, endIso: string | null): string 
 
 export function EventCardsStep({ vm }: { vm: CrossEventVM }) {
   const { activeItem, openPreview } = usePhotoPreview()
+  const [shownCount, setShownCount] = useState(EVENT_STEP)
   const {
     minAnchorCount,
     hideNoCompanion,
@@ -118,7 +123,7 @@ export function EventCardsStep({ vm }: { vm: CrossEventVM }) {
                 ）
               </CardListBar>
               <div className={view.mode === 'grid' ? 'ai-category-grid' : 'card-rows'}>
-                {visibleEvents.map((ev) => {
+                {visibleEvents.slice(0, shownCount).map((ev) => {
                   const checked = isEventChecked(ev)
                   const pullOn = pullEnabled[ev.id] ?? true
                   const activeCompIds = getEventCompanionIds(ev)
@@ -281,6 +286,15 @@ export function EventCardsStep({ vm }: { vm: CrossEventVM }) {
                   )
                 })}
               </div>
+              {visibleEvents.length > shownCount && (
+                <button
+                  type="button"
+                  className="button secondary show-more"
+                  onClick={() => setShownCount((n) => n + EVENT_STEP)}
+                >
+                  もっと見る（あと {(visibleEvents.length - shownCount).toLocaleString()} 件）
+                </button>
+              )}
             </>
           )}
         </>

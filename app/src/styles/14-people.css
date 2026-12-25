@@ -18,21 +18,23 @@
   gap: 12px;
 }
 
-.person-avatar-wrap {
+.person-card {
   position: relative;
+}
+
+.person-avatar-wrap {
   display: block;
   width: 72px;
   height: 72px;
-  flex-shrink: 0;
-  cursor: pointer;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: zoom-in;
 }
 
-.person-check {
-  position: absolute;
-  top: -3px;
-  left: -3px;
-  z-index: 2;
-  margin: 0;
+.person-avatar-wrap:disabled {
+  cursor: default;
 }
 
 .person-avatar {
@@ -111,8 +113,13 @@
 }
 
 .card-rows .person-top {
-  grid-template-columns: 42px minmax(0, 1fr);
+  grid-template-columns: auto 42px minmax(0, 1fr);
   align-items: center;
+}
+
+.card-rows .person-card .pick-box {
+  position: static;
+  margin: 0 -12px 0 -12px;
 }
 
 .card-rows .person-avatar-wrap,
@@ -126,6 +133,22 @@
   grid-template-columns: 148px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
+}
+
+/* 右に写真を大きく出しているときなど、1 行に入りきらない幅では、名前とボタンを 2 段にする */
+.card-rows:has(> .person-card) {
+  container-type: inline-size;
+}
+
+@container (max-width: 860px) {
+  .card-rows .person-info {
+    grid-template-columns: 148px minmax(0, 1fr);
+    gap: 6px 10px;
+  }
+
+  .card-rows .person-actions {
+    grid-column: 1 / -1;
+  }
 }
 
 .card-rows .person-card .ai-prefix-pill {

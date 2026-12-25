@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { api } from '../../api/client'
 import { CardListBar } from '../../components/CardListBar'
 import { MiniThumbs } from '../../components/MiniThumbs'
+import { usePhotoPreview } from '../../components/photoPreviewStore'
+import { PickBox } from '../../components/PickBox'
 import { QueryState } from '../../components/QueryState'
 import { Spinner } from '../../components/Spinner'
-import { toFlags, useRangeSelect, withShift } from '../../hooks/useRangeSelect'
+import { toFlags, useRangeSelect } from '../../hooks/useRangeSelect'
 import { useViewMode } from '../../hooks/useViewMode'
 import type { PeopleVM } from './usePeople'
 
@@ -38,6 +40,7 @@ export function PeopleGridStep({ vm }: { vm: PeopleVM }) {
     busy,
   } = vm
   const view = useViewMode('people')
+  const { openPreview } = usePhotoPreview()
   const order = people.map((person) => person.id)
   const range = useRangeSelect(
     order,
@@ -110,20 +113,36 @@ export function PeopleGridStep({ vm }: { vm: PeopleVM }) {
                   exportingPersonIds.includes(person.id)
                 const draft = draftNames[person.id] ?? person.name
                 const dirty = draft.trim() !== '' && draft.trim() !== person.name
+                const targets = person.items.map((it) => ({
+                  id: it.id,
+                  filename: it.filename,
+                  path: it.path,
+                  contextLabel: `${prefix}${draft}`,
+                }))
+                const groupTitle = `${prefix}${draft}（${person.photo_count.toLocaleString()} 枚）`
+                // 顔の元になった写真。手元に無ければ、先頭の写真を出す
+                const facePhoto =
+                  targets[person.items.findIndex((it) => it.face_id === person.representative_face_id)] ??
+                  targets[0]
                 return (
                   <article
                     key={person.id}
                     className={`card ai-cat-card person-card ${checked ? 'selected' : ''} ${isExportingThis ? 'moving' : ''} ${person.ignored ? 'person-ignored' : ''}`}
                   >
                     <div className="person-top">
-                      <label className="person-avatar-wrap" title="チェックして出力または統合対象にする">
-                        <input
-                          type="checkbox"
-                          className="person-check"
-                          checked={checked}
-                          disabled={busy}
-                          onChange={(e) => range.pick(person.id, withShift(e))}
-                        />
+                      <PickBox
+                        checked={checked}
+                        label={person.name}
+                        disabled={busy}
+                        onPick={(shift) => range.pick(person.id, shift)}
+                      />
+                      <button
+                        type="button"
+                        className="person-avatar-wrap"
+                        title="押すと、この顔の写真を右に大きく出します"
+                        disabled={!facePhoto}
+                        onClick={() => openPreview(facePhoto, { items: targets, groupTitle })}
+                      >
                         {person.representative_face_id != null ? (
                           <img
                             className="person-avatar"
@@ -134,7 +153,7 @@ export function PeopleGridStep({ vm }: { vm: PeopleVM }) {
                         ) : (
                           <span className="person-avatar person-avatar-fallback">?</span>
                         )}
-                      </label>
+                      </button>
 
                       <div className="person-info">
                         <div className="person-badges">
@@ -211,16 +230,11 @@ export function PeopleGridStep({ vm }: { vm: PeopleVM }) {
                     </div>
 
                     <MiniThumbs
-                      targets={person.items.map((it) => ({
-                        id: it.id,
-                        filename: it.filename,
-                        path: it.path,
-                        contextLabel: `${prefix}${draft}`,
-                      }))}
+                      targets={targets}
                       total={person.photo_count}
                       allIds={person.file_ids}
                       slots={view.mode === 'grid' ? 8 : 4}
-                      groupTitle={`${prefix}${draft}（${person.photo_count.toLocaleString()} 枚）`}
+                      groupTitle={groupTitle}
                     />
                   </article>
                 )

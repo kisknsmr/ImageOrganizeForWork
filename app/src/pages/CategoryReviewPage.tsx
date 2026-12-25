@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { Pager } from '../components/Pager'
 import { PaneResizer } from '../components/PaneResizer'
+import { PickBox } from '../components/PickBox'
 import { PreviewPane } from '../components/PreviewPane'
 import { QueryState } from '../components/QueryState'
 import { ResizableLayout } from '../components/ResizableLayout'
@@ -14,7 +15,7 @@ import { ViewMenu } from '../components/ViewMenu'
 import { getApiErrorMessage, useToast } from '../components/useToast'
 import { useFitPageSize } from '../hooks/useFitPageSize'
 import { usePageSize } from '../hooks/usePageSize'
-import { useRangeSelect, withShift } from '../hooks/useRangeSelect'
+import { useRangeSelect } from '../hooks/useRangeSelect'
 import { useResizablePane } from '../hooks/useResizablePane'
 import { useViewMode } from '../hooks/useViewMode'
 import type {
@@ -273,15 +274,6 @@ export function CategoryReviewPage() {
     validCheckedIds,
     setCheckedIds,
   )
-  /** ふつうに押すと大きく見る。Ctrl は 1 枚ずつ、Shift は前に押した写真からまとめて選ぶ */
-  const press = (id: number, e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) => {
-    if ((e.ctrlKey || e.metaKey || e.shiftKey) && !busy) {
-      range.pick(id, e.shiftKey)
-    } else {
-      range.startFrom(id)
-      setPreviewId(id)
-    }
-  }
 
   const handleCancelFolder = () => {
     if (!activeFolder) return
@@ -623,27 +615,21 @@ export function CategoryReviewPage() {
                       role="button"
                       tabIndex={0}
                       className={`thumb-item review-card ${isChecked ? 'selected' : ''} ${isPreviewing ? 'is-previewing' : ''}`}
-                      onClick={(e) => press(item.id, e)}
+                      onClick={(e) => range.press(item.id, e, () => setPreviewId(item.id), !busy)}
                       onKeyDown={(e) => {
                         if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                           e.preventDefault()
-                          press(item.id, e)
+                          range.press(item.id, e, () => setPreviewId(item.id), !busy)
                         }
                       }}
                     >
+                      <PickBox
+                        checked={isChecked}
+                        label={item.filename}
+                        disabled={busy}
+                        onPick={(shift) => range.pick(item.id, shift)}
+                      />
                       <div className="thumb-media">
-                        <label
-                          className="review-card-check"
-                          onClick={(e) => e.stopPropagation()}
-                          title="複数選択"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            disabled={busy}
-                            onChange={(e) => range.pick(item.id, withShift(e))}
-                          />
-                        </label>
                         {item.is_link && (
                           <span className="review-link-pill" title="元の写真とは別に作ったリンクです（外しても元の写真は残ります）">
                             リンク
@@ -705,7 +691,6 @@ export function CategoryReviewPage() {
             onNext={items.length > 1 ? goNext : undefined}
             canPrev={activeIndex > 0}
             canNext={activeIndex >= 0 && activeIndex < items.length - 1}
-            emptyMessage="写真を押すと、ここに大きく出ます。"
             extraAction={
               activeItem ? (
                 <div className="review-preview-action">

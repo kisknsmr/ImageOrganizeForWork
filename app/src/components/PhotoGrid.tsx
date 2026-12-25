@@ -1,7 +1,8 @@
 import type { CSSProperties, DragEvent, ReactNode } from 'react'
-import { useRangeSelect, withShift } from '../hooks/useRangeSelect'
+import { useRangeSelect } from '../hooks/useRangeSelect'
 import type { useViewMode } from '../hooks/useViewMode'
 import type { FileItem } from '../types'
+import { PickBox } from './PickBox'
 import { Thumb } from './Thumb'
 
 type PhotoGridProps = {
@@ -18,7 +19,7 @@ type PhotoGridProps = {
   disabled?: boolean
 }
 
-/** チェックを付けて選べる写真の一覧（ピンボケ・低容量・手動仕分け・ゴミ箱で共用） */
+/** 左上の四角で選べる写真の一覧（ピンボケ・低容量・手動仕分け・ゴミ箱で共用）。写真を押すと大きく見る */
 export function PhotoGrid({
   items,
   view,
@@ -43,18 +44,26 @@ export function PhotoGrid({
       style={grid ? ({ ['--thumb-size' as string]: `${view.size}px` } as CSSProperties) : undefined}
     >
       {items.map((item) => (
-        <label
+        <div
           key={item.id}
-          className="thumb-item checkbox-card"
-          onClick={() => onPreview(item)}
+          role="button"
+          tabIndex={0}
+          className={`thumb-item ${selected.has(item.id) ? 'selected' : ''}`}
+          onClick={(e) => range.press(item.id, e, () => onPreview(item), !disabled)}
+          onKeyDown={(e) => {
+            if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+              e.preventDefault()
+              range.press(item.id, e, () => onPreview(item), !disabled)
+            }
+          }}
           draggable={onDragStart != null}
           onDragStart={onDragStart?.(item.id)}
         >
-          <input
-            type="checkbox"
+          <PickBox
             checked={selected.has(item.id)}
-            onChange={(e) => range.pick(item.id, withShift(e))}
+            label={item.filename}
             disabled={disabled}
+            onPick={(shift) => range.pick(item.id, shift)}
           />
           <Thumb id={item.id} alt={item.filename} compact={!grid} />
           <span title={item.filename}>
@@ -62,7 +71,7 @@ export function PhotoGrid({
             {!grid && place && <small title={item.path}>{place(item)}</small>}
           </span>
           <p className="thumb-meta">{meta(item)}</p>
-        </label>
+        </div>
       ))}
     </div>
   )
