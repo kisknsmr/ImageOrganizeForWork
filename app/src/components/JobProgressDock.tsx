@@ -32,6 +32,8 @@ const CONTROLLABLE_KINDS = new Set([
   'exif_scan',
   'geocode',
   'cross_move',
+  'vault_put',
+  'vault_restore',
 ])
 
 /**
@@ -85,6 +87,7 @@ export function JobProgressDock() {
       'bulk-similar',
       'ai-review-folders',
       'ai-review-files',
+      'vault-items',
     ]) {
       queryClient.invalidateQueries({ queryKey: [key] })
     }

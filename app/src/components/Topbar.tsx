@@ -87,7 +87,11 @@ export function Topbar() {
 
   return (
     <header className="topbar">
-      <Link to="/import" className="topbar-brand" title="ホーム（対象フォルダ）へ戻る">
+      <Link
+        to="/import"
+        className="topbar-brand"
+        title={`ホーム（対象フォルダ）へ戻る${settings.data ? `\nPhotoSortX v${settings.data.version}` : ''}`}
+      >
         <span className="topbar-brand-icon">
           <BrandIcon size={28} />
         </span>
@@ -95,7 +99,9 @@ export function Topbar() {
           <span className="topbar-brand-name">
             Photo<b>Sort</b>X
           </span>
-          <span className="topbar-brand-sub">LOCAL AI STUDIO</span>
+          <span className="topbar-brand-sub">
+            {settings.data ? `バージョン ${settings.data.version}` : 'LOCAL AI STUDIO'}
+          </span>
         </span>
       </Link>
 

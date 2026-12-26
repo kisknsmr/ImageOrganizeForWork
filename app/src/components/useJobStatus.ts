@@ -21,6 +21,8 @@ export const KIND_LABELS: Record<string, string> = {
   exif_scan: '撮影日時・GPS 取得',
   geocode: '場所名（GPS）取得',
   cross_move: 'イベントまとめ',
+  vault_put: '鍵付きフォルダへの移動',
+  vault_restore: '鍵付きフォルダからの取り出し',
 }
 
 /** 終わったあと、画面下の進み具合の欄（JobProgressDock）に結果をしばらく出すもの */
@@ -34,6 +36,8 @@ export const STICKY_DONE_KINDS = new Set([
   'people_undo',
   'cross_move',
   'geocode',
+  'vault_put',
+  'vault_restore',
 ])
 
 export function getJobActiveLabel(kind?: string): string {
@@ -67,6 +71,10 @@ export function getJobActiveLabel(kind?: string): string {
       return '場所名を取得中'
     case 'cross_move':
       return 'イベントまとめ中'
+    case 'vault_put':
+      return '鍵付きフォルダへしまっています'
+    case 'vault_restore':
+      return '元の場所へ戻しています'
     default:
       return 'スキャン中'
   }

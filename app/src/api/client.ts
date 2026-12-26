@@ -51,6 +51,9 @@ import type {
   ScanJob,
   SimilarResponse,
   TinyResponse,
+  VaultCheck,
+  VaultItems,
+  VaultStatus,
 } from '../types'
 
 export const API_PORT = import.meta.env.VITE_API_PORT ?? '18765'
@@ -60,8 +63,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response
   try {
     res = await fetch(`${API_BASE}${path}`, {
-      headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
       ...init,
+      headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
     })
   } catch (cause) {
     throw new Error(
@@ -509,6 +512,39 @@ export const api = {
       }),
     }),
   faceAvatarUrl: (faceId: number, size = 192) => `${API_BASE}/api/faces/${faceId}/avatar?size=${size}`,
+  // --- 鍵付きフォルダ（token は開いたときにもらう合い札） ---
+  vaultStatus: () => request<VaultStatus>('/api/vault/status'),
+  vaultNewKey: () => request<{ spare_key: string }>('/api/vault/new-key', { method: 'POST' }),
+  vaultSetup: (body: { password: string; spare_key: string }) =>
+    request<{ token: string }>('/api/vault/setup', { method: 'POST', body: JSON.stringify(body) }),
+  vaultOpen: (body: { password?: string; spare_key?: string }) =>
+    request<{ token: string }>('/api/vault/open', { method: 'POST', body: JSON.stringify(body) }),
+  vaultClose: () => request<{ ok: boolean }>('/api/vault/close', { method: 'POST' }),
+  vaultTouch: (token: string) =>
+    request<VaultStatus>('/api/vault/touch', { method: 'POST', headers: { 'X-Vault-Token': token } }),
+  vaultPassword: (token: string, password: string) =>
+    request<{ ok: boolean }>('/api/vault/password', {
+      method: 'POST',
+      headers: { 'X-Vault-Token': token },
+      body: JSON.stringify({ password }),
+    }),
+  vaultItems: (token: string) =>
+    request<VaultItems>('/api/vault/items', { headers: { 'X-Vault-Token': token } }),
+  vaultCheck: (fileIds: number[]) =>
+    request<VaultCheck>('/api/vault/check', { method: 'POST', body: JSON.stringify({ file_ids: fileIds }) }),
+  vaultPut: (fileIds: number[]) =>
+    request<ScanJob>('/api/vault/put', { method: 'POST', body: JSON.stringify({ file_ids: fileIds }) }),
+  vaultRestore: (token: string, itemIds: number[]) =>
+    request<ScanJob>('/api/vault/restore', {
+      method: 'POST',
+      headers: { 'X-Vault-Token': token },
+      body: JSON.stringify({ item_ids: itemIds }),
+    }),
+  vaultThumbnailUrl: (token: string, id: number) =>
+    `${API_BASE}/api/vault/items/${id}/thumbnail?token=${encodeURIComponent(token)}`,
+  vaultPreviewUrl: (token: string, id: number, maxSize = 1920) =>
+    `${API_BASE}/api/vault/items/${id}/preview?max_size=${maxSize}&token=${encodeURIComponent(token)}`,
+
   previewUrl: (id: number, maxSize?: number) =>
     maxSize
       ? `${API_BASE}/api/files/${id}/preview?max_size=${maxSize}`

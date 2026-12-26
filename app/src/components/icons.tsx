@@ -191,6 +191,15 @@ export function FolderMoveIcon(props: IconProps) {
   )
 }
 
+export function FolderEmptyIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.4 1.6H12.5A1.5 1.5 0 0 1 14 6.1v5.4a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z" {...STROKE} />
+      <path d="m6.3 7.1 3.4 3.4M9.7 7.1l-3.4 3.4" {...STROKE} />
+    </Svg>
+  )
+}
+
 export function PersonIcon(props: IconProps) {
   return (
     <Svg {...props}>
@@ -207,6 +216,22 @@ export function ChevronIcon({ open }: { open: boolean }) {
       <path
         d={open ? 'M4 6.5L8 10.5L12 6.5' : 'M6.5 4L10.5 8L6.5 12'}
         fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+/** 鍵付きフォルダの、錠前の絵 */
+export function LockIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="4.5" y="10.5" width="15" height="10" rx="2.2" stroke="currentColor" strokeWidth="1.6" />
+      <path
+        d="M8 10.5V7.5a4 4 0 0 1 8 0v3M12 14.5v2.5"
         stroke="currentColor"
         strokeWidth="1.6"
         strokeLinecap="round"

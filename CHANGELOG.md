@@ -2,6 +2,9 @@
 
 ## v3.0（開発中: feature/tauri-ui）
 
+- 追加：見せたくない写真を暗号化してしまう「鍵付きフォルダ」を追加
+- 追加：左上に版番号（バージョン 3.0.0）を表示。ばらばらだった番号を 1 つにそろえた
+- 改善：「空フォルダを削除」を左のメニューに出した（前は「掃除・品質」の中のタブだった）
 - Tauri + React + TypeScript 製の新 UI（`app/`）と FastAPI バックエンド（`src/api_server.py`）を追加
 - Import / Gallery / Triage / Duplicates / Blurry / Tiny / Similar / Manual / Trash / Settings の各画面を API 連携で実装
 - スマート整理（Smart organize）を新 UI に移植: 撮影時刻ベースのイベントグルーピング → グループ名編集 → フォルダ一括整理（`/api/organize/*`）

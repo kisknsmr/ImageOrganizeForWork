@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { api } from '../api/client'
+import { use, useState } from 'react'
+import { PhotoSourceContext } from './photoSource'
 
 type ThumbProps = {
   id: number
@@ -12,6 +12,7 @@ type ThumbProps = {
 
 /** 一覧用の小さい写真。開けないときは、壊れた絵の代わりに説明を出す */
 export function Thumb({ id, alt, compact = false, maxSize }: ThumbProps) {
+  const source = use(PhotoSourceContext)
   const [brokenId, setBrokenId] = useState<number | null>(null)
 
   if (brokenId === id) {
@@ -24,7 +25,7 @@ export function Thumb({ id, alt, compact = false, maxSize }: ThumbProps) {
   }
   return (
     <img
-      src={maxSize ? api.previewUrl(id, maxSize) : api.thumbnailUrl(id)}
+      src={maxSize ? source.large(id, maxSize) : source.thumb(id)}
       alt={alt}
       loading="lazy"
       onError={() => setBrokenId(id)}

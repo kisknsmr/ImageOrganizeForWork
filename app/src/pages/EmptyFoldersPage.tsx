@@ -52,7 +52,7 @@ export function EmptyFoldersPage() {
   return (
     <section className="page wide">
       <header className="page-header">
-        <h2>空フォルダ</h2>
+        <h2>空フォルダを削除</h2>
         <p className="page-subtitle">
           中に何も入っていないフォルダを、まとめて削除します。ファイルが 1 つでもあるフォルダは残します。
         </p>

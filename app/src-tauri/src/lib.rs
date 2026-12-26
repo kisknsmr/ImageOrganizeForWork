@@ -124,6 +124,18 @@ fn spawn_backend() -> Option<Child> {
     }
 }
 
+/// 画面（WebView2）が前にディスクへ残した、写真の控えを消す。
+///
+/// 今の版は写真を控えさせない（Cache-Control: no-store）。ただ、前の版が残した分があると、
+/// 鍵付きフォルダへしまった写真が、そこから見えてしまう。画面を作る前に消す（設定は別の場所なので消えない）。
+#[cfg(windows)]
+fn clear_web_cache(identifier: &str) {
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        let profile = PathBuf::from(local).join(identifier).join("EBWebView").join("Default");
+        let _ = std::fs::remove_dir_all(profile.join("Cache"));
+    }
+}
+
 fn kill_backend(mut child: Child) {
     #[cfg(windows)]
     {
@@ -153,13 +165,19 @@ fn stop_backend(app_handle: &tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
+    // もう 1 つ開いているときは、使用中の控えに触らない
+    #[cfg(windows)]
+    if !backend_already_running(&backend_port()) {
+        clear_web_cache(&context.config().identifier);
+    }
     let child = spawn_backend();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(BackendProcess(Mutex::new(child)))
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while running tauri application")
         .run(|app_handle, event| {
             match event {

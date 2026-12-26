@@ -21,6 +21,7 @@ from .people_merges import PeopleMergesMixin
 from .schema import SchemaMixin
 from .settings import SettingsMixin
 from .triage import TriageMixin
+from .vault import VaultMixin
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +41,7 @@ class DatabaseManager(
     PeopleMixin,
     PeopleMergesMixin,
     ExifGeoMixin,
+    VaultMixin,
 ):
     """
     データベース管理クラス

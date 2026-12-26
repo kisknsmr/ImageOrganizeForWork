@@ -27,6 +27,7 @@ import { SettingsPage } from './pages/SettingsPage'
 import { SimilarPage } from './pages/SimilarPage'
 import { TinyFilesPage } from './pages/TinyFilesPage'
 import { TrashPage } from './pages/TrashPage'
+import { VaultPage } from './pages/VaultPage'
 
 function AnimatedRoutes() {
   const location = useLocation()
@@ -39,6 +40,7 @@ function AnimatedRoutes() {
         <Route path="/ai-organize" element={<AiOrganizePage />} />
         <Route path="/ai-review" element={<CategoryReviewPage />} />
         <Route path="/bulk-move" element={<BulkMovePage />} />
+        <Route path="/vault" element={<VaultPage />} />
         <Route path="/people" element={<PeoplePage />} />
         <Route path="/organize" element={<OrganizePage />} />
         <Route path="/cleanup" element={<CleanupPage />} />

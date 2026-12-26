@@ -9,9 +9,13 @@ AI を併用できる画像整理・管理用デスクトップアプリです�
 | 区分 | 内容 |
 |------|------|
 | メイン | フォルダ同期（Scan）、詳細解析（Analyze）、取込前処理 |
-| クリーンアップ | 重複（MD5）、ピンボケ（くっきり度 1〜100）、類似（pHash + AI の特徴で同じ場面かを確認）、極小ファイル削除、空フォルダ削除 |
+| クリーンアップ | 重複（MD5）、ピンボケ（くっきり度 1〜100）、類似（pHash + AI の特徴で同じ場面かを確認）、極小ファイル削除、空フォルダ削除（左のメニュー「空フォルダを削除」） |
 | 整理 | フォルダ別に整理（フォルダを選んで、残す・捨てる・移す）、手動仕分け、スマート整理（イベントグルーピング）、削除済み一覧 |
 | AI 自動分類 | もう分けたフォルダを見本にした行き先の提案（正しい見込みつき）、テーマ別、見た目・撮影日時・場所の近い写真のまとまり、よく行く場所への名前付け。地名はアプリの中の一覧で調べ、写真の位置は外へ送らない |
+| 鍵付きフォルダ | 見せたくない写真を暗号化（鍵が無いと読めない形に変換）してしまい、パスワードで開く。10 分さわらないと自動で閉じる |
+
+> ⚠️ 鍵付きフォルダは、パスワードと「予備の鍵」の両方をなくすと、作者でも開けません。
+> しまう前の写真は、復元ソフトで読み戻せる場合があります。
 
 ## 対応フォーマット
 
@@ -133,6 +137,8 @@ taskkill /PID <PID> /F
 ## 設定・データ
 
 - 設定の定数・既定値: `src/config.py` の `AppConfig`（インスタンス `config`）
+- 版番号: `src/config.py` の `APP_VERSION`。画面の左上と設定画面に出ます。
+  上げるときは `pyproject.toml` と `app/` の中の番号も同じにします（ずれると試験が失敗します）
 - SQLite: 既定でカレントディレクトリの `photos.db`（`config.DB_NAME`）
 
 ## プロジェクト構成（抜粋）
@@ -145,7 +151,7 @@ ImageOrganizeForWork/
 │   ├── src-tauri/           # Rust シェル（Python バックエンドの起動・停止）
 │   └── src/
 │       ├── App.css          # 見た目の目次（styles/ を番号順に読み込むだけ）
-│       ├── styles/          # 見た目の設定（01〜20。CSS は順番で効くので番号順を崩さない）
+│       ├── styles/          # 見た目の設定（01〜21。CSS は順番で効くので番号順を崩さない）
 │       ├── pages/           # 画面。大きい画面は「本体 + 係（use〜.ts）+ 部品」のフォルダを持つ
 │       ├── components/      # 共通の部品
 │       ├── hooks/           # 共通の係（表示モード・ドラッグなど）
@@ -181,6 +187,8 @@ ImageOrganizeForWork/
 | AI 自動カテゴリー | `pages/AiOrganizePage.tsx`・`pages/ai-organize/` | `ai.py` | `ai_category_service/` | `embeddings.py`・`categories.py`・`move_history.py`・`exif_geo.py`（名前を付けた場所） |
 | 日時イベントまとめ | `pages/ai-organize/TimeGroupsTab.tsx` | `organize.py` | `organize_service.py`・`move_service.py`（移動と記録） | `move_history.py` |
 | まとめて移す | `pages/BulkMovePage.tsx`・`pages/bulk-move/` | `bulk_move.py` | `bulk_move_service.py`・`move_service.py`（移動と記録） | `move_history.py` |
+| 鍵付きフォルダ | `pages/VaultPage.tsx`・`pages/vault/` | `vault.py` | `vault_service/`（暗号・置き場所・出し入れ） | `vault.py`（縮小画像などの消去） |
+| 空フォルダを削除 | `pages/EmptyFoldersPage.tsx` | `preprocess.py` | `preprocess_service.py` | — |
 | クロス分類 | `components/CrossEventPanel.tsx`・`components/cross-event/` | `cross_events.py` | `cross_event_service/` | `exif_geo.py` |
 | 人物（顔） | `pages/PeoplePage.tsx`・`pages/people/` | `people.py` | `face_service/` | `faces.py`・`people.py`・`people_merges.py` |
 | 設定 | `pages/SettingsPage.tsx` | `folders.py` | — | `settings.py` |
@@ -211,5 +219,7 @@ python tests/run_tests.py
 ## 謝辞
 
 Tauri、React、FastAPI、OpenCV、Pillow、scikit-learn エコシステムを利用しています。
+
+鍵付きフォルダの暗号化は、公開されている [age](https://age-encryption.org/) 形式です（部品は [pyrage](https://github.com/woodruffw/pyrage)、MIT）。
 
 地名の一覧（`src/data/area_names.npz`）は、[GeoNames](https://www.geonames.org/) のデータ（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）を、市区町村の名前と位置だけに絞って加工したものです。

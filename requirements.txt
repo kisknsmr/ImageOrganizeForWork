@@ -10,6 +10,9 @@ scikit-learn>=1.5
 # 未導入でも起動はするが、その場合 .heic/.heif は対応形式から自動的に外れる。
 pillow-heif>=1.0
 
+# 鍵付きフォルダの暗号化（age という公開の形式。MIT）
+pyrage>=1.4
+
 # --- Tauri/React 版 API バックエンド（src/api_server.py）用 ---
 fastapi>=0.115
 uvicorn[standard]>=0.30

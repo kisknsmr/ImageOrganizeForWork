@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
 from ...services.scan_analyze_service import compare_with_disk, run_analyze, run_scan
 from .. import state
@@ -46,8 +46,8 @@ def _run_analyzer() -> None:
 
 
 @router.get("/api/health")
-def health() -> dict:
-    return {"ok": True, "version": "3.0.0", "stats": state.db.get_library_stats()}
+def health(request: Request) -> dict:
+    return {"ok": True, "version": request.app.version, "stats": state.db.get_library_stats()}
 
 
 @router.get("/api/library/stats")

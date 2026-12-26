@@ -6,7 +6,9 @@ DatabaseManager の部品・読み込み時の画像設定が変わらないこ�
 期待値は分割前（57b6826）のコードから記録したもの。
 """
 import importlib
+import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -15,6 +17,8 @@ import unittest
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PROJECT_ROOT)
 
+from src.api_server import app
+from src.config import config
 from src.database import DatabaseManager
 
 #: 他のファイル（API 窓口・テスト）から「モジュール.名前」で使われている名前
@@ -81,6 +85,9 @@ EXPECTED_DB_MEMBERS = {
     'set_face_hq_enabled', 'undo_people_merge_rows', 'unmark_different_faces', 'update_move_destination',
     # 2026-12-26 追加: 自動分類の手がかり（日時・場所・分けたフォルダ）、名前を付けた場所
     'load_sorting_photos', 'list_named_places', 'save_named_place', 'delete_named_place',
+    # 2026-12-26 追加: 鍵付きフォルダへしまった写真の跡を消す
+    'finish_forgetting', 'forget_files', 'get_taken_at', 'list_people_folders', 'restore_marks',
+    'start_forgetting', 'wipe_forgotten',
 }
 
 #: 読み込み時に PIL の画素数上限（200MP 級の写真対策）を緩める処理
@@ -124,6 +131,31 @@ class TestPackageLayout(unittest.TestCase):
                     value == "None" or int(value) >= PIL_LIMIT_FLOOR,
                     f"{service} を読み込んでも MAX_IMAGE_PIXELS={value} のまま",
                 )
+
+
+class TestVersionNumber(unittest.TestCase):
+    """版番号が、書いてあるどの場所でも同じであること（元は src/config.py の APP_VERSION）"""
+
+    def _read(self, *parts):
+        with open(os.path.join(PROJECT_ROOT, *parts), encoding="utf-8") as f:
+            return f.read()
+
+    def test_every_place_has_the_same_version(self):
+        lock = json.loads(self._read("app", "package-lock.json"))
+        found = {
+            "画面に出す番号": app.version,
+            "pyproject.toml": re.search(r'^version = "(.+?)"', self._read("pyproject.toml"), re.M).group(1),
+            "package.json": json.loads(self._read("app", "package.json"))["version"],
+            "package-lock.json": lock["version"],
+            "package-lock.json（中）": lock["packages"][""]["version"],
+            "tauri.conf.json": json.loads(self._read("app", "src-tauri", "tauri.conf.json"))["version"],
+            "Cargo.toml": re.search(
+                r'^version = "(.+?)"', self._read("app", "src-tauri", "Cargo.toml"), re.M).group(1),
+            "Cargo.lock": re.search(
+                r'name = "photosortx_app"\s+version = "(.+?)"',
+                self._read("app", "src-tauri", "Cargo.lock")).group(1),
+        }
+        self.assertEqual(found, dict.fromkeys(found, config.APP_VERSION))
 
 
 if __name__ == "__main__":

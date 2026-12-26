@@ -1,0 +1,154 @@
+/* 鍵付きフォルダ */
+.vault-page {
+  /* 写真が少なくても、操作の帯を画面のいちばん下に置く（お知らせと重ならない） */
+  min-height: calc(100dvh - var(--topbar-height));
+  padding-top: 14px;
+  padding-bottom: 10px;
+}
+
+.vault-card {
+  display: grid;
+  gap: 14px;
+  width: min(620px, 100%);
+  margin-inline: auto;
+}
+
+.vault-card > .row,
+.vault-card .button {
+  justify-self: start;
+}
+
+.vault-step {
+  margin: 6px 0 -6px;
+  font-size: 0.95rem;
+}
+
+.vault-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.vault-fields label:not(.vault-check),
+.vault-open-field {
+  display: grid;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: var(--ink-2);
+}
+
+.vault-check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.vault-key-sheet {
+  padding: 14px 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 10px;
+  background: var(--sunken);
+}
+
+.vault-key-sheet code {
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.vault-print-only {
+  display: none;
+}
+
+.vault-warning {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--md-warning-container);
+  color: var(--md-on-warning-container);
+}
+
+.vault-error {
+  color: var(--md-on-error-container);
+  background: var(--md-error-container);
+  border-radius: 10px;
+  padding: 8px 14px;
+}
+
+.vault-closed {
+  width: min(420px, 100%);
+  margin-top: 5vh;
+  text-align: center;
+}
+
+.vault-closed .button {
+  justify-self: stretch;
+}
+
+.vault-lock {
+  color: var(--amber);
+}
+
+.vault-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.people-dialog:has(.vault-dialog) {
+  width: min(640px, 94vw);
+}
+
+.vault-dialog {
+  display: grid;
+  gap: 14px;
+}
+
+.vault-dialog > .button {
+  justify-self: start;
+}
+
+.vault-dialog-foot {
+  justify-content: flex-end;
+}
+
+.vault-copies {
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--panel-hi);
+}
+
+.vault-copies ul {
+  margin: 8px 0 0;
+  padding-left: 1.2em;
+  max-height: 180px;
+  overflow: auto;
+}
+
+/* 予備の鍵だけを印刷する */
+@media print {
+  body:has(.vault-key-sheet) * {
+    visibility: hidden;
+  }
+
+  /* 上の「全部隠す」より強くするため、body から書く。弱いと白紙が出る */
+  body .vault-page .vault-key-sheet,
+  body .vault-page .vault-key-sheet * {
+    visibility: visible;
+    color: #000;
+  }
+
+  body .vault-page .vault-key-sheet {
+    position: fixed;
+    inset: 0 0 auto 0;
+    border-color: #000;
+    background: #fff;
+  }
+
+  .vault-print-only {
+    display: block;
+  }
+}

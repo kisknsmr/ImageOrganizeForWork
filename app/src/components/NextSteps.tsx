@@ -51,7 +51,7 @@ export function NextSteps() {
     },
     {
       to: '/empty-folders',
-      icon: 'cleanup',
+      icon: 'folderEmpty',
       title: '空フォルダ',
       note: '中に何も入っていないフォルダです',
       count: emptyFolders.data?.total,

@@ -204,3 +204,23 @@ class AiReviewCancelFolderRequest(BaseModel):
     fallback_folder: Optional[str] = None
     use_root_fallback: bool = True
     include_videos: bool = True
+
+
+class VaultSetupRequest(BaseModel):
+    """鍵付きフォルダを新しく作る。予備の鍵は、画面で控えてもらったもの。"""
+    password: str
+    spare_key: str
+
+
+class VaultOpenRequest(BaseModel):
+    """鍵付きフォルダを開く。パスワードか、予備の鍵のどちらか。"""
+    password: str = ""
+    spare_key: str = ""
+
+
+class VaultPasswordRequest(BaseModel):
+    password: str
+
+
+class VaultRestoreRequest(BaseModel):
+    item_ids: list[int]

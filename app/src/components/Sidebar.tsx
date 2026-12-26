@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router-dom'
 import { api } from '../api/client'
+import { useVaultStatus } from '../pages/vault/useVault'
 import { NAV_ICON_MAP, type NavIconName } from './navIcons'
 
 type NavItem = {
@@ -61,6 +62,12 @@ const SECTIONS: Array<{ title: string | null; items: NavItem[] }> = [
         label: 'まとめて移す',
         title: '違うフォルダに入った写真を、日ごとに選んで別のフォルダへ一気に移します',
       },
+      {
+        to: '/vault',
+        icon: 'lock',
+        label: '鍵付きフォルダ',
+        title: '見せたくない写真を暗号化してしまい、パスワードで開きます',
+      },
     ],
   },
   {
@@ -70,8 +77,14 @@ const SECTIONS: Array<{ title: string | null; items: NavItem[] }> = [
         to: '/cleanup',
         icon: 'cleanup',
         label: '掃除・品質',
-        title: '重複・似た写真・ピンボケ・低容量・空フォルダを片付けます',
-        also: ['/similar', '/duplicates', '/blurry', '/tiny', '/empty-folders', '/manual'],
+        title: '重複・似た写真・ピンボケ・低容量の写真を片付けます',
+        also: ['/similar', '/duplicates', '/blurry', '/tiny', '/manual'],
+      },
+      {
+        to: '/empty-folders',
+        icon: 'folderEmpty',
+        label: '空フォルダを削除',
+        title: '対象フォルダの中で、何も入っていないフォルダを見つけて、まとめて削除します',
       },
       { to: '/trash', icon: 'trash', label: 'ゴミ箱', title: '捨てた写真を見る・元に戻す・完全に消す' },
     ],
@@ -103,6 +116,7 @@ export function Sidebar() {
   const { pathname } = useLocation()
   const stats = useQuery({ queryKey: ['stats'], queryFn: api.stats, refetchInterval: 5000 })
   const trashed = stats.data?.trashed ?? 0
+  const vaultOpen = useVaultStatus(10_000).data?.state === 'open'
 
   const link = (item: NavItem) => {
     const Icon = NAV_ICON_MAP[item.icon]
@@ -119,6 +133,11 @@ export function Sidebar() {
           <Icon size={17} />
         </span>
         <span className="nav-link-label">{item.label}</span>
+        {item.to === '/vault' && vaultOpen && (
+          <span className="nav-link-badge" title="鍵付きフォルダを開いています">
+            開
+          </span>
+        )}
         {item.to === '/trash' && trashed > 0 && (
           <span className="nav-link-badge danger">{trashed.toLocaleString()}</span>
         )}

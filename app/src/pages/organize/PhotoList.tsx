@@ -1,5 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { api } from '../../api/client'
+import { LockIcon } from '../../components/icons'
 import { Pager } from '../../components/Pager'
 import { PhotoGrid } from '../../components/PhotoGrid'
 import { usePhotoPreview } from '../../components/photoPreviewStore'
@@ -13,6 +15,7 @@ import { usePageSize } from '../../hooks/usePageSize'
 import { useViewMode } from '../../hooks/useViewMode'
 import type { BrowsePhoto, Judge } from '../../types'
 import { formatDate, formatFileSize, parentFolder, shortFolder } from '../../utils/format'
+import { PutDialog } from '../vault/PutDialog'
 import { FilterBar } from './FilterBar'
 import { FolderDone } from './FolderDone'
 import { MoveSelect } from './MoveSelect'
@@ -30,7 +33,9 @@ export function PhotoList({ vm }: { vm: OrganizeVM }) {
   const view = useViewMode('organize')
   const fitPageSize = useFitPageSize(view.mode, view.size, NAV_WIDTH)
   const { pageSize, setting, setPageSize } = usePageSize('organize', fitPageSize)
-  const { openPreview } = usePhotoPreview()
+  const { openPreview, closePreview } = usePhotoPreview()
+  /** 鍵付きフォルダへしまうか、確かめている写真 */
+  const [putting, setPutting] = useState<number[] | null>(null)
   const onDragStart = useDraggableFiles(selectedIds)
 
   const photos = useQuery({
@@ -195,6 +200,16 @@ export function PhotoList({ vm }: { vm: OrganizeVM }) {
                   </button>
                 )}
                 <MoveSelect vm={vm} ids={selectedIds} />
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={busy}
+                  title="見せたくない写真を暗号化して、パスワードでしか見られないようにします"
+                  onClick={() => setPutting(selectedIds)}
+                >
+                  <LockIcon size={15} />
+                  鍵付きへしまう
+                </button>
               </>
             )}
             {picked === 0 && filter === 'none' && total > 0 && (
@@ -224,6 +239,17 @@ export function PhotoList({ vm }: { vm: OrganizeVM }) {
             )}
           </div>
         </div>
+      )}
+      {putting && (
+        <PutDialog
+          ids={putting}
+          onClose={() => setPutting(null)}
+          onStarted={() => {
+            setPutting(null)
+            vm.setSelectedIds([])
+            closePreview()
+          }}
+        />
       )}
     </>
   )

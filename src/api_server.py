@@ -26,12 +26,14 @@ from .api.routes import (
     organize,
     people,
     preprocess,
+    vault,
 )
 from .api.routes import jobs as job_routes
+from .config import config
 
 __all__ = ["app", "main", "JobManager", "JobState"]
 
-app = FastAPI(title="PhotoSortX API", version="3.0.0")
+app = FastAPI(title="PhotoSortX API", version=config.APP_VERSION)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -58,6 +60,7 @@ app.include_router(ai.router)
 app.include_router(bulk_move.router)
 app.include_router(people.router)
 app.include_router(cross_events.router)
+app.include_router(vault.router)
 
 
 def main() -> None:

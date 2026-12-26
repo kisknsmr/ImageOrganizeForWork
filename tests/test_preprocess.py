@@ -24,6 +24,7 @@ from src.services.preprocess_service import (
     run_preprocess,
     sorted_parent,
 )
+from src.utils import VAULT_FOLDER_NAME
 
 
 class TestRunPreprocess(unittest.TestCase):
@@ -294,6 +295,13 @@ class TestRemoveEmptyDirs(unittest.TestCase):
         self.assertTrue(self._exists(MOVIES_DIR))
         self.assertTrue(self._exists(OTHERS_DIR))
         self.assertFalse(self._exists(os.path.join(OTHERS_DIR, "sub")))
+
+    def test_locked_folder_is_kept(self):
+        """まだ 1 枚もしまっていない鍵付きフォルダの置き場所を、空だからといって消さないこと"""
+        self._mkdir(os.path.join(VAULT_FOLDER_NAME, "photos"))
+
+        self.assertEqual(remove_empty_dirs(self.temp_dir)["removed"], 0)
+        self.assertTrue(self._exists(os.path.join(VAULT_FOLDER_NAME, "photos")))
 
     def test_after_preprocess_source_dirs_can_be_cleaned(self):
         """振り分けで空になった元フォルダを、続けて片付けられること"""

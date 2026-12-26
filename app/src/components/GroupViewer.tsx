@@ -11,15 +11,17 @@ type GroupViewerProps = {
   ids: number[]
   title: string
   onClose: () => void
+  /** 渡すと、一覧を飛ばして、この順番の写真を大きく出す（戻ると窓を閉じる） */
+  startAt?: number
   /** 渡すと、写真を 1 枚ずつ選べる。onChange には、このまとまりの中で選んでいる写真を全部渡す */
   selection?: { selected: ReadonlySet<number>; onChange: (ids: number[]) => void }
 }
 
 /** まとまりの写真を全部並べて見る窓。押した写真は大きく出し、←/→ で続けて見られる */
-export function GroupViewer({ ids, title, onClose, selection }: GroupViewerProps) {
+export function GroupViewer({ ids, title, onClose, startAt, selection }: GroupViewerProps) {
   const [shown, setShown] = useState(STEP)
   // 大きく見ている写真の順番。null なら一覧
-  const [large, setLarge] = useState<number | null>(null)
+  const [large, setLarge] = useState<number | null>(startAt ?? null)
   const stage = useRef<HTMLDivElement>(null)
   const lastSeen = useRef<HTMLDivElement>(null)
   const [lastIndex, setLastIndex] = useState<number | null>(null)
@@ -35,7 +37,7 @@ export function GroupViewer({ ids, title, onClose, selection }: GroupViewerProps
     setLastIndex(next)
     setShown((n) => Math.max(n, next + 1))
   }
-  const back = () => setLarge(null)
+  const back = () => (startAt === undefined ? setLarge(null) : onClose())
 
   useEffect(() => {
     stage.current?.focus()
@@ -98,9 +100,11 @@ export function GroupViewer({ ids, title, onClose, selection }: GroupViewerProps
                     {largeOn ? '✓ 選んでいます' : 'この写真を選ぶ'}
                   </button>
                 )}
-                <button type="button" className="wb-btn" onClick={back}>
-                  一覧に戻る
-                </button>
+                {startAt === undefined && (
+                  <button type="button" className="wb-btn" onClick={back}>
+                    一覧に戻る
+                  </button>
+                )}
                 <button
                   type="button"
                   className="wb-btn"

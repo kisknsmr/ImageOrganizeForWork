@@ -9,9 +9,10 @@ from typing import Optional
 
 import cv2
 from fastapi import HTTPException
-from PIL import Image, ImageOps
+from PIL import Image
 
 from ..config import config
+from ..image_formats import render_jpeg
 
 
 def _image_preview_bytes(path: str, max_size: int = 1920) -> bytes:
@@ -23,14 +24,7 @@ def _image_preview_bytes(path: str, max_size: int = 1920) -> bytes:
         return _video_preview_bytes(path, max_size)
 
     try:
-        with Image.open(path) as img:
-            img = ImageOps.exif_transpose(img)
-            img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
-            if img.mode not in ("RGB", "L"):
-                img = img.convert("RGB")
-            buf = io.BytesIO()
-            img.save(buf, format="JPEG", quality=88, optimize=True)
-            return buf.getvalue()
+        return render_jpeg(path, max_size)
     except Exception as exc:
         raise HTTPException(status_code=422, detail=f"preview generation failed: {exc}") from exc
 
@@ -53,8 +47,9 @@ def _video_preview_bytes(path: str, max_size: int) -> bytes:
         cap.release()
 
 
-#: サムネイルは内容から決まるので、ある程度キャッシュさせて再取得を減らす。
-_THUMB_CACHE_HEADERS = {"Cache-Control": "private, max-age=3600"}
+#: 写真は、画面（WebView2）の控えとしてディスクに残させない。
+#: 残すと、鍵付きフォルダへしまったあとも、前に見たときの画像がそのまま残ってしまう。
+_THUMB_CACHE_HEADERS = {"Cache-Control": "no-store"}
 
 
 def _is_too_small(blob: bytes) -> bool:

@@ -11,6 +11,7 @@ from src.database import DatabaseManager
 from src.services.callbacks import PercentCallback, StatusCallback, StopCallback
 from src.utils import (
     AI_PEOPLE_PREFIX,
+    VAULT_FOLDER_NAME,
     format_eta,
     is_in_ai_folder,
     is_in_skipped_folder,
@@ -29,12 +30,12 @@ def _walk_media(root: str, allowed_exts: set[str], skip_people: bool = True) -> 
     """
     対象ファイルのパスを、フォルダ 1 つぶんずつ返す。
 
-    仕分け済み（_AI_・_MY_）のフォルダも見る。見ないのは、ゴミ箱と、同じ写真への近道を置く人物フォルダだけ。
+    仕分け済み（_AI_・_MY_）のフォルダも見る。見ないのは、ゴミ箱・鍵付きフォルダと、同じ写真への近道を置く人物フォルダだけ。
     """
     for current_root, dirs, files in os.walk(root):
         dirs[:] = [
             d for d in dirs
-            if d != config.TRASH_FOLDER_NAME
+            if d not in (config.TRASH_FOLDER_NAME, VAULT_FOLDER_NAME)
             and not (skip_people and d.startswith(AI_PEOPLE_PREFIX))
         ]
         if config.TRASH_FOLDER_NAME in current_root or (

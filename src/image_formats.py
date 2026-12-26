@@ -117,6 +117,23 @@ def decode_grayscale(data: bytes, path_for_log: str = ""):
         return None
 
 
+def render_jpeg(source, max_size: int, quality: int = 88) -> bytes:
+    """画像（パスか、読み込めるもの）を、向きを直して max_size に収まる JPEG にする。"""
+    import io
+
+    from PIL import Image, ImageOps
+
+    ensure_openers_registered()
+    with Image.open(source) as img:
+        img = ImageOps.exif_transpose(img)
+        img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
+        if img.mode not in ("RGB", "L"):
+            img = img.convert("RGB")
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=quality, optimize=True)
+        return buf.getvalue()
+
+
 def resolve_image_extensions() -> FrozenSet[str]:
     """候補のうち、この環境の Pillow が実際に開ける拡張子だけを返す。"""
     from PIL import Image

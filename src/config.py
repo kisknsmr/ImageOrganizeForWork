@@ -13,6 +13,10 @@ from . import image_formats
 class AppConfig:
     """アプリケーション設定クラス"""
 
+    # アプリの版番号。上げるときは pyproject.toml と app/ の中の番号も同じにする
+    # （ずれると tests/test_package_layout.py の TestVersionNumber が失敗する）
+    APP_VERSION: str = "3.0.0"
+
     # ファイルサイズ制限（バイト）
     MAX_IMAGE_SIZE_FOR_ANALYSIS: int = 50 * 1024 * 1024  # 50MB
     MAX_FILE_SIZE_FOR_PROCESSING: int = 100 * 1024 * 1024  # 100MB

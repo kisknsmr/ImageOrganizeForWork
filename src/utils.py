@@ -11,6 +11,8 @@ AI_FOLDER_PREFIX = "_AI_"
 AI_PEOPLE_PREFIX = "_AI_人物_"
 #: 自分で作ったフォルダの印。AI の設定に関係なく、いつも取り込みと自動分類の対象から外す
 USER_FOLDER_PREFIX = "_MY_"
+#: 鍵付きフォルダ。中は暗号化したファイルなので、どの機能からも触らない
+VAULT_FOLDER_NAME = "_LockBox"
 
 
 def is_ai_sorted_dirname(dirname: str, prefix: str = AI_FOLDER_PREFIX) -> bool:

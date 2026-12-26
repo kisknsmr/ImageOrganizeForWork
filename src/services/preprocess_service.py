@@ -15,7 +15,7 @@ from typing import Optional
 
 from src.config import config
 from src.services.callbacks import ProgressCallback, StatusCallback, StopCallback
-from src.utils import format_eta, is_skipped_dirname
+from src.utils import VAULT_FOLDER_NAME, format_eta, is_skipped_dirname
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +89,7 @@ def scan_folder(root: str, full: bool = False) -> tuple[list[Target], int]:
     already_sorted = 0
 
     for current_root, dirs, files in os.walk(root):
-        if config.TRASH_FOLDER_NAME in current_root:
+        if config.TRASH_FOLDER_NAME in current_root or VAULT_FOLDER_NAME in current_root.split(os.sep):
             dirs[:] = []
             continue
         # AI 分類済みフォルダ(_AI_*)と自分で作ったフォルダ(_MY_*)は前処理の振り分け対象から除外する
@@ -169,12 +169,12 @@ def _is_protected_dir(root: str, path: str) -> bool:
     """
     空でも消してはいけないフォルダか。
 
-    - ゴミ箱（配下も含む）… 退避期間中のファイルの置き場所なので触らない
+    - ゴミ箱と鍵付きフォルダ（配下も含む）… 退避期間中のファイルや、暗号化した写真の置き場所なので触らない
     - 直下の 01/02/03 … 振り分けの受け皿。空になったからと消えると、
       次の実行で作り直されるだけで、ユーザーからはフォルダが消えたように見える
     """
     parts = os.path.relpath(path, root).split(os.sep)
-    if config.TRASH_FOLDER_NAME in parts:
+    if config.TRASH_FOLDER_NAME in parts or VAULT_FOLDER_NAME in parts:
         return True
     return len(parts) == 1 and parts[0] in CATEGORY_DIRS
 

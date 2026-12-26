@@ -11,6 +11,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -126,6 +127,19 @@ EXPECTED_ROUTES = [
     ('GET', '/api/cross-events/preview'),
     ('POST', '/api/cross-events/geocode/start'),
     ('POST', '/api/cross-events/apply/start'),
+    ('GET', '/api/vault/status'),
+    ('POST', '/api/vault/new-key'),
+    ('POST', '/api/vault/setup'),
+    ('POST', '/api/vault/open'),
+    ('POST', '/api/vault/close'),
+    ('POST', '/api/vault/touch'),
+    ('POST', '/api/vault/password'),
+    ('GET', '/api/vault/items'),
+    ('GET', '/api/vault/items/{item_id}/thumbnail'),
+    ('GET', '/api/vault/items/{item_id}/preview'),
+    ('POST', '/api/vault/check'),
+    ('POST', '/api/vault/put'),
+    ('POST', '/api/vault/restore'),
 ]
 
 
@@ -165,7 +179,7 @@ class TestApiRoutes(unittest.TestCase):
         )
 
     def test_route_table_unchanged(self):
-        self.assertEqual(len(EXPECTED_ROUTES), 96)
+        self.assertEqual(len(EXPECTED_ROUTES), 109)
         actual = {(method, route.path) for route in _api_routes() for method in route.methods}
         self.assertEqual(actual, set(EXPECTED_ROUTES))
 
@@ -203,6 +217,10 @@ class TestSettingsVersion(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.json()["version"], app.version)
 
+    def test_health_reports_the_same_version(self):
+        with mock.patch.object(app, "version", "9.8.7"):
+            self.assertEqual(self.client.get("/api/health").json()["version"], "9.8.7")
+
 
 #: 空の DB でも安全に呼べる窓口（DB とフォルダを読むだけ。AI モデルの読み込みやネット接続をしないもの）。
 #: True の窓口には root_path（一時フォルダ）を付けて呼ぶ。
@@ -217,6 +235,7 @@ SMOKE_GET = [
     ("/api/organize/preview", False), ("/api/ai/concepts", False), ("/api/ai/moves/history", False),
     ("/api/ai/review/folders", False), ("/api/browse/folders", False),
     ("/api/cross-events/folders", False), ("/api/faces/1/avatar", False), ("/api/people", False),
+    ("/api/vault/status", False),
 ]
 
 
