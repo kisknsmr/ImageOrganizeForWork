@@ -24,8 +24,7 @@
 
   .nav-title,
   .nav-link-label,
-  .nav-link-badge,
-  .sidebar-progress-mini {
+  .nav-link-badge {
     display: none;
   }
 
@@ -59,9 +58,6 @@
     padding: 0 8px;
   }
 
-  .triage-hint {
-    margin-left: 0;
-  }
 }
 
 @media (max-width: 780px) {
@@ -94,14 +90,6 @@
     font-size: 1.3rem;
   }
 
-  .triage-page {
-    padding-top: 8px;
-  }
-
-  .triage-main {
-    gap: 8px;
-  }
-
   .triage-stage {
     padding: 8px 14px;
   }
@@ -111,29 +99,10 @@
     margin-bottom: 6px;
   }
 
-  .light-table {
-    height: clamp(190px, calc(100dvh - 385px), 340px);
-    padding: 6px;
-  }
-
-  .photo-meta {
-    height: 20px;
-    margin-top: 5px;
-  }
-
   .key-pad {
     height: 52px;
     padding: 5px 8px;
     gap: 2px;
-  }
-
-  .film-wrap {
-    padding: 6px 10px;
-  }
-
-  .film {
-    height: 54px;
-    padding: 4px 6px;
   }
 
   .film-frame {

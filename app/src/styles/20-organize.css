@@ -1,0 +1,211 @@
+/* ---------------------------------------------------------------------
+ * フォルダ別に整理（左にフォルダ、右に写真）
+ * ------------------------------------------------------------------- */
+
+.organize-page {
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+
+.organize-layout {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.organize-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: calc(100dvh - var(--topbar-height) - 28px);
+}
+
+/* --- 左のフォルダ一覧 --- */
+
+.folder-nav {
+  position: sticky;
+  top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: calc(100dvh - var(--topbar-height) - 28px);
+  min-width: 0;
+  padding: 12px;
+  border-radius: var(--md-shape-md);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: var(--md-elevation-1);
+}
+
+.folder-nav > .input,
+.folder-nav-note {
+  flex-shrink: 0;
+}
+
+.folder-nav-note {
+  font-size: 0.76rem;
+}
+
+.folder-nav-empty {
+  padding: 8px;
+}
+
+.folder-nav .folder-tree-row {
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.folder-nav .folder-tree-row.active {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  font-weight: 600;
+}
+
+.folder-tree-count.done {
+  color: var(--keep);
+}
+
+/* --- 上の絞り込み --- */
+
+/* 狭い画面では「見方・絞り込み」と「検索・表示・ページ送り」の 2 段に分かれる */
+.organize-toolbar {
+  gap: var(--sp-2);
+}
+
+.organize-find {
+  flex: 1 1 240px;
+}
+
+.organize-find.with-tools {
+  flex-basis: 490px;
+}
+
+.fchip-count {
+  font-size: 0.76rem;
+  font-weight: 500;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 次のフォルダを読み込む間、前の写真を薄くして残す（白く抜けてちらつかないように） */
+.organize-stale {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+/* --- 下の操作欄 --- */
+
+.judge-button.keep {
+  background: #1c3825;
+  border-color: rgba(100, 190, 126, 0.34);
+  color: #d4f4dd;
+}
+
+.judge-button.discard {
+  background: #3e1e1a;
+  border-color: rgba(227, 116, 103, 0.32);
+  color: #ffdad5;
+}
+
+.judge-button.skip {
+  background: #382e16;
+  border-color: rgba(207, 169, 83, 0.32);
+  color: #fae8be;
+}
+
+.move-select {
+  flex: 0 0 auto;
+  width: 168px;
+}
+
+/* 画面のいちばん下にあるので、一覧は上に向けて開く */
+.move-select .folder-select-panel {
+  top: auto;
+  bottom: calc(100% + 6px);
+  width: min(420px, 60vw);
+}
+
+.organize-bar .move-select .folder-select-panel {
+  left: auto;
+  right: 0;
+}
+
+/* --- 1枚ずつ: 写真の欄が、残った高さを全部使う --- */
+
+.one-by-one {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.one-by-one .triage-stage {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 260px;
+}
+
+.one-by-one .light-table {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+}
+
+/* 進み具合の表示が、判定のボタンに重ならないように上へずらす */
+.app-frame:has(.one-by-one) .job-dock,
+body:has(.one-by-one) .toast-region {
+  bottom: 158px;
+}
+
+.stage-head-facts {
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.one-by-one .stage-counter {
+  min-width: 96px;
+  text-align: center;
+}
+
+.one-by-one .triage-foot {
+  flex-wrap: nowrap;
+}
+
+.one-by-one .undo-move {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 280px;
+}
+
+.one-by-one .undo-move > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.one-by-one .film-frames {
+  flex: 1 1 0;
+  height: 54px;
+  min-width: 0;
+}
+
+.folder-done-actions {
+  justify-content: center;
+  margin-top: 8px;
+}
+
+@media (max-width: 780px) {
+  .organize-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .folder-nav {
+    position: static;
+    height: 260px;
+  }
+}

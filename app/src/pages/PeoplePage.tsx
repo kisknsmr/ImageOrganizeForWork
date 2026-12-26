@@ -13,9 +13,9 @@ export function PeoplePage() {
     <section className="page wide ai-page">
       <header className="page-header ai-header-row">
         <div>
-          <h2>人物判定（顔認識・人別フォルダ）</h2>
+          <h2>AI 人物振り分け</h2>
           <p className="page-subtitle">
-            写真の顔を AI が人物ごとにまとめます。チェックした人だけ「{prefix}名前」フォルダを作ります（ディスクの容量は増えません）。
+            写真の顔を AI が人物ごとにまとめます。チェックした人だけ「{prefix}名前」フォルダを作ります（ドライブの形式によっては写真のコピーになり、その分の容量を使います）。
           </p>
         </div>
       </header>

@@ -328,7 +328,7 @@ export function CategoryReviewPage() {
     <section className="page wide review-page">
       <header className="page-header ai-header-row">
         <div>
-          <h2>分類確認</h2>
+          <h2>AI 自動分類の確認</h2>
           <p className="page-subtitle">
             AI が分けたフォルダを見直し、違う写真だけを元の場所へ戻せます。
           </p>
@@ -354,7 +354,7 @@ export function CategoryReviewPage() {
             再読込
           </button>
           <Link to="/ai-organize" className="button ghost">
-            自動分類（AI）へ
+            分類する画面へ
           </Link>
         </div>
       </header>
@@ -372,10 +372,10 @@ export function CategoryReviewPage() {
           <div className="triage-empty-body">
             <p className="section-title">確認できる分類済みフォルダがまだありません</p>
             <p className="muted">
-              先に「自動分類（AI）」でカテゴリー仕分けやイベントまとめを実行すると、ここに分類済みフォルダが一覧表示され、写真ごとにキャンセルや再配置ができます。
+              先に「AI 自動分類」でカテゴリー仕分けやイベントまとめを実行すると、ここに分類済みフォルダが一覧表示され、写真ごとにキャンセルや再配置ができます。
             </p>
             <Link to="/ai-organize" className="button">
-              自動分類（AI）を開く
+              AI 自動分類を開く
             </Link>
           </div>
         </div>

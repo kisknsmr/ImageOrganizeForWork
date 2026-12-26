@@ -167,8 +167,13 @@ def triage_file(file_id: int, payload: TriageRequest) -> dict:
 
 @router.post("/api/files/batch-triage")
 def batch_triage(payload: BatchTriageRequest) -> dict:
-    updated = state.db.batch_update_triage_status([(item.id, item.action) for item in payload.items])
-    return {"ok": True, "updated": updated}
+    before = state.db.batch_update_triage_status([(item.id, item.action) for item in payload.items])
+    return {
+        "ok": True,
+        "updated": len(before),
+        # このまま送り返すと元に戻る
+        "previous": [{"id": fid, "action": action} for fid, action in before],
+    }
 
 
 @router.post("/api/files/{file_id}/trash")

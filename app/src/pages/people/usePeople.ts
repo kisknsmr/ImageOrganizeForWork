@@ -64,10 +64,10 @@ export function usePeople() {
     mutationFn: () => api.peopleScanStart(similarity, minFaces, mergeSimilar, includeVideos),
     onSuccess: (res) => {
       if (res.started) {
-        toast.success('顔スキャンを開始しました（完了時に自動グルーピングします）', '人物判定')
+        toast.success('顔スキャンを開始しました（完了時に自動グルーピングします）', 'AI 人物振り分け')
         refetchStatus()
       } else {
-        toast.info(res.message ?? '顔スキャン対象はありません', '人物判定')
+        toast.info(res.message ?? '顔スキャン対象はありません', 'AI 人物振り分け')
       }
     },
     onError: (err) => toast.error(getApiErrorMessage(err), '顔スキャン開始に失敗しました'),
@@ -80,7 +80,7 @@ export function usePeople() {
       return api.peopleScanStart(null, minFaces, mergeSimilar, includeVideos)
     },
     onSuccess: (_res, enabled) => {
-      toast.info(enabled ? '高精度モードの準備を始めました' : '高精度モードを切って、組み直します', '人物判定')
+      toast.info(enabled ? '高精度モードの準備を始めました' : '高精度モードを切って、組み直します', 'AI 人物振り分け')
       setSimilarity(null)
       setSelectedIds({})
       queryClient.invalidateQueries({ queryKey: ['people-capabilities'] })
@@ -94,7 +94,7 @@ export function usePeople() {
     onSuccess: (res) => {
       toast.success(
         `${res.total_faces.toLocaleString()} 顔を ${res.people_count} 人に再グルーピングしました`,
-        '人物判定',
+        'AI 人物振り分け',
       )
       setSelectedIds({})
       queryClient.invalidateQueries({ queryKey: ['people-capabilities'] })
@@ -106,7 +106,7 @@ export function usePeople() {
   const renameMutation = useMutation({
     mutationFn: ({ id, name }: { id: number; name: string }) => api.personRename(id, name),
     onSuccess: (res) => {
-      toast.success(`「${res.name}」として保存しました（再グルーピング時も保持されます）`, '人物判定')
+      toast.success(`「${res.name}」として保存しました（再グルーピング時も保持されます）`, 'AI 人物振り分け')
       queryClient.invalidateQueries({ queryKey: ['people-list'] })
     },
     onError: (err) => toast.error(getApiErrorMessage(err), '名前の保存に失敗しました'),
@@ -115,7 +115,7 @@ export function usePeople() {
   const ignoreMutation = useMutation({
     mutationFn: ({ id, ignored }: { id: number; ignored: boolean }) => api.personIgnore(id, ignored),
     onSuccess: (_res, vars) => {
-      toast.info(vars.ignored ? '非表示（通行人扱い）にしました' : '表示に戻しました', '人物判定')
+      toast.info(vars.ignored ? '非表示（通行人扱い）にしました' : '表示に戻しました', 'AI 人物振り分け')
       setSelectedIds((prev) => ({ ...prev, [vars.id]: false }))
       queryClient.invalidateQueries({ queryKey: ['people-list'] })
       queryClient.invalidateQueries({ queryKey: ['people-capabilities'] })
@@ -208,7 +208,7 @@ export function usePeople() {
   const runExport = (targets: PersonSummary[]) => {
     const dest = destRoot.trim()
     if (!dest) {
-      toast.warning('出力先フォルダを指定してください', '人物判定')
+      toast.warning('出力先フォルダを指定してください', 'AI 人物振り分け')
       return
     }
     // 写真が全部フォルダへ移してある人は、出すものが無い
@@ -218,7 +218,7 @@ export function usePeople() {
       file_ids: p.file_ids,
     }))
     if (payload.length === 0) {
-      toast.info('選んだ人の写真は、全部フォルダへ移してあります', '人物判定')
+      toast.info('選んだ人の写真は、全部フォルダへ移してあります', 'AI 人物振り分け')
       return
     }
     const totalPhotos = payload.reduce((s, p) => s + p.file_ids.length, 0)

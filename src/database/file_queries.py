@@ -148,6 +148,60 @@ class FileQueriesMixin(DatabaseBase):
         start = (page - 1) * limit
         return {"page": page, "limit": limit, "total": total, "items": items[start:start + limit]}
 
+    def get_browse_page(self, folder: str, state: str = "all", search: str = "",
+                        page: int = 1, limit: int = 100) -> dict:
+        """
+        1 つのフォルダ（中のフォルダも含む）の写真を、撮った順に返す。
+
+        state は判定での絞り込み（all / none / keep / discard / skip）。items は 1 ページぶんだけだが、
+        ids は全ページぶん返す（1 枚ずつ見る画面と、残りをまとめて決めるときに使う）。
+        """
+        columns = ", ".join(f"f.{name.strip()}" for name in self._FILE_COLUMNS.split(","))
+        with self.lock:
+            rows = self.conn.execute(
+                f"SELECT NULLIF(x.taken_at, 0), {columns} "
+                "FROM files f LEFT JOIN file_exif x ON x.file_id = f.id "
+                "WHERE f.status != 'trash' ORDER BY COALESCE(NULLIF(x.taken_at, 0), f.mtime), f.id"
+            ).fetchall()
+        needle = search.strip().lower()
+        path_at = 2  # 撮影日時, id, path の順
+        root = self.get_setting("root_path") or folder
+        shown = []
+        counts = {"all": 0, "none": 0, "keep": 0, "discard": 0, "skip": 0}
+        judged_at = 1 + self._FILE_COLUMNS.replace(" ", "").split(",").index("triage_status")
+        for row in rows:
+            if not path_under_root(row[path_at], folder):
+                continue
+            if needle and needle not in os.path.relpath(row[path_at], root).lower():
+                continue
+            judged = row[judged_at] or "none"
+            counts["all"] += 1
+            counts[judged] += 1
+            if state in ("all", judged):
+                shown.append(row)
+        start = (page - 1) * limit
+        return {
+            "page": page, "limit": limit, "total": len(shown), "counts": counts,
+            "ids": [row[1] for row in shown],
+            "items": [{**self._row_to_file_dict(row[1:]), "taken_at": row[0]} for row in shown[start:start + limit]],
+        }
+
+    def get_browse_folders(self) -> List[dict]:
+        """写真が直接入っているフォルダごとの、全部の枚数と、まだ判定していない枚数。"""
+        root_path = self.get_setting("root_path")
+        with self.lock:
+            rows = self.conn.execute(
+                "SELECT path, triage_status IS NULL FROM files WHERE status != 'trash'").fetchall()
+        folders: dict = {}
+        for path, left in rows:
+            if root_path and not path_under_root(path, root_path):
+                continue
+            name = os.path.normpath(os.path.dirname(path))
+            entry = folders.setdefault(name, {"path": name, "total": 0, "remaining": 0})
+            entry["total"] += 1
+            entry["remaining"] += left
+        return [folders[name] for name in sorted(folders)]
+
     def get_all_files(self):
         with self.lock:
             return [r[0] for r in

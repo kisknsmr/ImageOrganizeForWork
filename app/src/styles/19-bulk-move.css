@@ -186,7 +186,8 @@
   font-size: 0.8rem;
 }
 
-/* 進み具合の表示が、操作欄の「元に戻す」に重ならないように上へずらす */
-.app-frame:has(.bulk-bar) .job-dock {
+/* 進み具合の表示とお知らせが、操作欄のボタンに重ならないように上へずらす */
+.app-frame:has(.bulk-bar) .job-dock,
+body:has(.bulk-bar) .toast-region {
   bottom: 92px;
 }

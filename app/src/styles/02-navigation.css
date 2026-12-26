@@ -127,29 +127,6 @@
   background: var(--bg-2);
 }
 
-.sidebar-progress-mini {
-  padding: 8px 10px;
-  border-radius: var(--md-shape-sm);
-  background: var(--panel);
-  border: 1px solid var(--line);
-}
-
-.sidebar-progress-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  font-size: 0.76rem;
-  color: var(--ink-2);
-  margin-bottom: 5px;
-}
-
-.sidebar-progress-row b {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-
 .meter {
   height: 5px;
   border-radius: var(--md-shape-full);
@@ -164,7 +141,7 @@
   transition: width 0.35s var(--md-ease-standard);
 }
 
-/* --- status bead（ギャラリー・判定で利用）--- */
+/* --- status bead（残す・捨てる・あとでの色の丸）--- */
 
 .status-bead {
   display: inline-block;

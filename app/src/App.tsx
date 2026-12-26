@@ -10,7 +10,6 @@ import { useAutoScan } from './components/useAutoScan'
 import { Sidebar } from './components/Sidebar'
 import { ToastProvider } from './components/Toast'
 import { Topbar } from './components/Topbar'
-import { TriageHistoryProvider } from './components/TriageHistoryContext'
 import { ViewTabs } from './components/ViewTabs'
 import { AiOrganizePage } from './pages/AiOrganizePage'
 import { BlurryPage } from './pages/BlurryPage'
@@ -19,16 +18,15 @@ import { CategoryReviewPage } from './pages/CategoryReviewPage'
 import { CleanupPage } from './pages/CleanupPage'
 import { DuplicatesPage } from './pages/DuplicatesPage'
 import { EmptyFoldersPage } from './pages/EmptyFoldersPage'
-import { GalleryPage } from './pages/GalleryPage'
 import { HomePage } from './pages/HomePage'
 import { ManualSortPage } from './pages/ManualSortPage'
+import { OrganizePage } from './pages/OrganizePage'
 import { PeoplePage } from './pages/PeoplePage'
 import { PreprocessPage } from './pages/PreprocessPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SimilarPage } from './pages/SimilarPage'
 import { TinyFilesPage } from './pages/TinyFilesPage'
 import { TrashPage } from './pages/TrashPage'
-import { TriagePage } from './pages/TriagePage'
 
 function AnimatedRoutes() {
   const location = useLocation()
@@ -42,8 +40,7 @@ function AnimatedRoutes() {
         <Route path="/ai-review" element={<CategoryReviewPage />} />
         <Route path="/bulk-move" element={<BulkMovePage />} />
         <Route path="/people" element={<PeoplePage />} />
-        <Route path="/triage" element={<TriagePage />} />
-        <Route path="/gallery" element={<GalleryPage />} />
+        <Route path="/organize" element={<OrganizePage />} />
         <Route path="/cleanup" element={<CleanupPage />} />
         <Route path="/similar" element={<SimilarPage />} />
         <Route path="/duplicates" element={<DuplicatesPage />} />
@@ -95,15 +92,13 @@ function App() {
     <HashRouter>
       <ToastProvider>
         <BackendGate>
-          <TriageHistoryProvider>
-            <PhotoPreviewProvider>
-              <div className="app-frame">
-                <Topbar />
-                <AppShell />
-                <JobProgressDock />
-              </div>
-            </PhotoPreviewProvider>
-          </TriageHistoryProvider>
+          <PhotoPreviewProvider>
+            <div className="app-frame">
+              <Topbar />
+              <AppShell />
+              <JobProgressDock />
+            </div>
+          </PhotoPreviewProvider>
         </BackendGate>
       </ToastProvider>
     </HashRouter>

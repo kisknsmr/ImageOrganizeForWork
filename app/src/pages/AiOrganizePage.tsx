@@ -24,7 +24,7 @@ export function AiOrganizePage() {
     <section className="page wide ai-page">
       <header className="page-header ai-header-row">
         <div>
-          <h2>自動カテゴリー分類（AI）</h2>
+          <h2>AI 自動分類</h2>
           <p className="page-subtitle">
             AI が写真の内容を見て、ゴルフ・食事・旅行などのフォルダ候補を作ります。
           </p>

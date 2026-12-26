@@ -1,15 +1,9 @@
 /* ---------------------------------------------------------------------
- * 6. media（ギャラリー＆一覧グリッド — タイル高さ完全統一）
+ * 6. media（写真の一覧 — タイル高さ完全統一）
  * ------------------------------------------------------------------- */
 
 .gallery-filter-bar {
   flex: 1 1 320px;
-}
-
-.gallery-search-input {
-  flex: 0 1 240px !important;
-  min-width: 180px !important;
-  max-width: 280px !important;
 }
 
 .gallery-count {
@@ -172,7 +166,7 @@
   gap: 4px;
 }
 
-.gallery-card:hover .quick-actions {
+.thumb-item:hover .quick-actions {
   display: flex;
 }
 

@@ -165,7 +165,7 @@ export function SettingsPage() {
               <span>_AI_ フォルダも自動分類の対象にする（分類のやり直し用）</span>
             </label>
             <p className="muted md-body-small">
-              ON にすると、AI が分類した _AI_ フォルダの中も「自動分類（AI）」の対象になります。
+              ON にすると、AI が分類した _AI_ フォルダの中も「AI 自動分類」の対象になります。
               行き先が同じ写真は動かさず、違う写真だけを移します。
             </p>
             <p className="muted md-body-small">

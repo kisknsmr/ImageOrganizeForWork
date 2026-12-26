@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .api.job_manager import JobManager, JobState
 from .api.routes import (
     ai,
+    browse,
     bulk_move,
     cleanup,
     cross_events,
@@ -50,6 +51,7 @@ app.include_router(job_routes.router)
 app.include_router(preprocess.router)
 app.include_router(files.router)
 app.include_router(folders.router)
+app.include_router(browse.router)
 app.include_router(cleanup.router)
 app.include_router(organize.router)
 app.include_router(ai.router)

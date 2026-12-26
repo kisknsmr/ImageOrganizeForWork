@@ -10,6 +10,8 @@ import type {
   AiUndoResult,
   AppSettings,
   BlurryResponse,
+  BrowseFolders,
+  BrowsePhotos,
   BulkFoldersResponse,
   BulkMoveTarget,
   BulkPhotosResponse,
@@ -21,8 +23,9 @@ import type {
   DuplicatesResponse,
   EmptyDirsCheck,
   FileInfo,
-  FileItem,
   FolderList,
+  JudgeFilter,
+  JudgeItem,
   LibraryClearResult,
   LibraryClearScope,
   LibraryStats,
@@ -167,16 +170,25 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ path }),
     }),
-  triageNext: (afterId = 0) => request<{ item: FileItem | null }>(`/api/triage/next?after_id=${afterId}`),
-  /** triage_status で絞り込んだファイル一覧（Discard 済みの回収などに使う） */
-  filesByTriage: (triageStatus: 'keep' | 'discard' | 'skip', page = 1, limit = 200) =>
-    request<PagedFiles>(
-      `/api/files?${new URLSearchParams({
-        page: String(page),
-        limit: String(limit),
-        triage_status: triageStatus,
-      }).toString()}`,
+  /** フォルダ別に整理: フォルダごとの枚数 */
+  browseFolders: () => request<BrowseFolders>('/api/browse/folders'),
+  /** フォルダ別に整理: 1 つのフォルダ（中のフォルダも含む）の写真 */
+  browsePhotos: (opts: { folder: string; state: JudgeFilter; search: string; page: number; limit: number }) =>
+    request<BrowsePhotos>(
+      `/api/browse/photos?${new URLSearchParams({
+        folder: opts.folder,
+        state: opts.state,
+        search: opts.search,
+        page: String(opts.page),
+        limit: String(opts.limit),
+      })}`,
     ),
+  /** まとめて決める。previous をそのまま渡し直すと元に戻る */
+  judgeMany: (items: JudgeItem[]) =>
+    request<{ ok: boolean; updated: number; previous: JudgeItem[] }>('/api/files/batch-triage', {
+      method: 'POST',
+      body: JSON.stringify({ items }),
+    }),
   blurry: (threshold: number) => request<BlurryResponse>(`/api/blurry?threshold=${threshold}`),
   tiny: (maxSizeKb = 10) => request<TinyResponse>(`/api/tiny?max_size_kb=${maxSizeKb}`),
   settings: () => request<AppSettings>('/api/settings'),

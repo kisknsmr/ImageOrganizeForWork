@@ -65,6 +65,8 @@ EXPECTED_ROUTES = [
     ('GET', '/api/bulk-move/photos'),
     ('POST', '/api/bulk-move/similar'),
     ('POST', '/api/bulk-move/start'),
+    ('GET', '/api/browse/folders'),
+    ('GET', '/api/browse/photos'),
     ('GET', '/api/folders'),
     ('POST', '/api/folders'),
     ('POST', '/api/folders/open'),
@@ -160,7 +162,7 @@ class TestApiRoutes(unittest.TestCase):
         )
 
     def test_route_table_unchanged(self):
-        self.assertEqual(len(EXPECTED_ROUTES), 91)
+        self.assertEqual(len(EXPECTED_ROUTES), 93)
         actual = {(method, route.path) for route in _api_routes() for method in route.methods}
         self.assertEqual(actual, set(EXPECTED_ROUTES))
 
@@ -210,7 +212,7 @@ SMOKE_GET = [
     ("/api/triage/next", False), ("/api/duplicates", False), ("/api/blurry", False), ("/api/tiny", False),
     ("/api/similar", False), ("/api/similar/1/best", False), ("/api/organize/capabilities", False),
     ("/api/organize/preview", False), ("/api/ai/concepts", False), ("/api/ai/moves/history", False),
-    ("/api/ai/review/folders", False),
+    ("/api/ai/review/folders", False), ("/api/browse/folders", False),
     ("/api/cross-events/folders", False), ("/api/faces/1/avatar", False), ("/api/people", False),
 ]
 

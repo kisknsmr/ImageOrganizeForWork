@@ -8,9 +8,9 @@ AI を併用できる画像整理・管理用デスクトップアプリです�
 
 | 区分 | 内容 |
 |------|------|
-| メイン | フォルダ同期（Scan）、詳細解析（Analyze）、ギャラリー、取込前処理 |
+| メイン | フォルダ同期（Scan）、詳細解析（Analyze）、取込前処理 |
 | クリーンアップ | 重複（MD5）、ピンボケ（くっきり度 1〜100）、類似（pHash + AI の特徴で同じ場面かを確認）、極小ファイル削除、空フォルダ削除 |
-| 整理 | 手動仕分け、スマート整理（イベントグルーピング）、トリアージ、削除済み一覧 |
+| 整理 | フォルダ別に整理（フォルダを選んで、残す・捨てる・移す）、手動仕分け、スマート整理（イベントグルーピング）、削除済み一覧 |
 
 ## 対応フォーマット
 
@@ -144,7 +144,7 @@ ImageOrganizeForWork/
 │   ├── src-tauri/           # Rust シェル（Python バックエンドの起動・停止）
 │   └── src/
 │       ├── App.css          # 見た目の目次（styles/ を番号順に読み込むだけ）
-│       ├── styles/          # 見た目の設定（01〜16。CSS は順番で効くので番号順を崩さない）
+│       ├── styles/          # 見た目の設定（01〜20。CSS は順番で効くので番号順を崩さない）
 │       ├── pages/           # 画面。大きい画面は「本体 + 係（use〜.ts）+ 部品」のフォルダを持つ
 │       ├── components/      # 共通の部品
 │       ├── hooks/           # 共通の係（表示モード・ドラッグなど）
@@ -172,8 +172,8 @@ ImageOrganizeForWork/
 |---|---|---|---|---|
 | 取込・スキャン・解析 | `pages/HomePage.tsx`・`components/ImportPanel.tsx` | `library.py` | `scan_analyze_service/` | `file_registry.py`（登録）・`cleanup.py`（解析結果）・`settings.py`（サムネイル） |
 | 取込前の振り分け | `pages/PreprocessPage.tsx` | `preprocess.py` | `preprocess_service.py` | — |
-| トリアージ | `pages/TriagePage.tsx`・`pages/triage/` | `files.py` | — | `triage.py` |
-| ギャラリー・移動・ゴミ箱 | `pages/GalleryPage.tsx` | `files.py`・`folders.py` | — | `file_queries.py`・`file_ops.py` |
+| フォルダ別に整理 | `pages/OrganizePage.tsx`・`pages/organize/` | `browse.py`（一覧）・`files.py`（判定） | — | `file_queries.py`・`triage.py` |
+| ゴミ箱・ファイルの移動 | `pages/TrashPage.tsx` | `files.py`・`folders.py` | — | `file_ops.py` |
 | 重複・ピンボケ・極小・類似 | `pages/DuplicatesPage.tsx` ほか | `cleanup.py` | `duplicate_service.py` | `cleanup.py` |
 | AI 自動カテゴリー | `pages/AiOrganizePage.tsx`・`pages/ai-organize/` | `ai.py` | `ai_category_service/` | `embeddings.py`・`categories.py`・`move_history.py` |
 | 日時イベントまとめ | `pages/ai-organize/TimeGroupsTab.tsx` | `organize.py` | `organize_service.py`・`move_service.py`（移動と記録） | `move_history.py` |

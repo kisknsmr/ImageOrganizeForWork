@@ -1,4 +1,5 @@
 """DatabaseManager の部品: トリアージ（残す・捨てる・後で）の記録。"""
+import json
 import logging
 import sqlite3
 from typing import List, Optional, Tuple
@@ -46,9 +47,15 @@ class TriageMixin(DatabaseBase):
                 logger.error(f"Failed to update triage status for {fid}: {e}")
                 return False
 
-    def batch_update_triage_status(self, items: List[Tuple[int, Optional[str]]]) -> int:
-        updated = 0
-        for fid, action in items:
-            if self.update_triage_status(fid, action):
-                updated += 1
-        return updated
+    def batch_update_triage_status(
+        self, items: List[Tuple[int, Optional[str]]]
+    ) -> List[Tuple[int, Optional[str]]]:
+        """まとめて決める。変える前の判定を返すので、そのまま渡し直せば元に戻る。"""
+        with self.lock:
+            before = dict(self.conn.execute(
+                "SELECT id, triage_status FROM files WHERE id IN (SELECT value FROM json_each(?))",
+                (json.dumps([fid for fid, _action in items]),)).fetchall())
+            self.conn.executemany(
+                "UPDATE files SET triage_status = ? WHERE id = ?", [(action, fid) for fid, action in items])
+            self.conn.commit()
+        return list(before.items())

@@ -173,6 +173,65 @@ export function ResetIcon(props: IconProps) {
   )
 }
 
+export function FolderCheckIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.4 1.6H12.5A1.5 1.5 0 0 1 14 6.1v5.4a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z" {...STROKE} />
+      <path d="m5.8 9.2 1.5 1.5 3-3.1" {...STROKE} />
+    </Svg>
+  )
+}
+
+export function FolderMoveIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.4 1.6H12.5A1.5 1.5 0 0 1 14 6.1v5.4a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z" {...STROKE} />
+      <path d="M5 8.8h5.6M8.6 6.8l2 2-2 2" {...STROKE} />
+    </Svg>
+  )
+}
+
+export function PersonIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="8" cy="5.5" r="2.8" {...STROKE} />
+      <path d="M2.8 14c.6-2.7 2.6-4.2 5.2-4.2s4.6 1.5 5.2 4.2" {...STROKE} />
+    </Svg>
+  )
+}
+
+/** フォルダの一覧で、開いているか閉じているか */
+export function ChevronIcon({ open }: { open: boolean }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d={open ? 'M4 6.5L8 10.5L12 6.5' : 'M6.5 4L10.5 8L6.5 12'}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+/** フォルダの一覧の、フォルダの絵 */
+export function FolderIcon({ open }: { open: boolean }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d={
+          open
+            ? 'M2 5A1.5 1.5 0 0 1 3.5 3.5H6L7.5 5.5h5A1.5 1.5 0 0 1 14 7l-.9 4.7a1.5 1.5 0 0 1-1.5 1.3H3.4a1.5 1.5 0 0 1-1.5-1.5V5Z'
+            : 'M2 4.5A1.5 1.5 0 0 1 3.5 3H6l1.5 2H12.5A1.5 1.5 0 0 1 14 6.5V12a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12V4.5Z'
+        }
+        fill="currentColor"
+      />
+    </svg>
+  )
+}
+
 export function BrandIcon({ size = 28 }: { size?: number }) {
   return (
     <img

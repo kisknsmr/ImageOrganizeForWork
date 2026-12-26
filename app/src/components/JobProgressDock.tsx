@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { api } from '../api/client'
 import { isQuietAutoScan } from '../types/jobs'
 import { JobControls } from './JobControls'
@@ -39,6 +40,7 @@ const CONTROLLABLE_KINDS = new Set([
  */
 export function JobProgressDock() {
   const toast = useToast()
+  const { pathname } = useLocation()
   const queryClient = useQueryClient()
   const status = useQuery({
     queryKey: ['scanStatus'],
@@ -55,7 +57,7 @@ export function JobProgressDock() {
   const finishedAt = job?.finished_at ?? null
   const kind = job?.kind
 
-  // 任意のジョブ完了時に全体統計・AI/人物・ギャラリーを最新化する
+  // 任意のジョブ完了時に全体統計・AI/人物・写真の一覧を最新化する
   useOnJobFinished(job, () => {
     for (const key of [
       'stats',
@@ -67,6 +69,8 @@ export function JobProgressDock() {
       'cross-preview',
       'files',
       'folders',
+      'browse-folders',
+      'browse-photos',
       // 解析・移動・取り込みのあとは、掃除・品質チェックの結果も変わる
       'duplicates',
       'similar',
@@ -93,6 +97,8 @@ export function JobProgressDock() {
     kind != null &&
     STICKY_DONE_KINDS.has(kind) &&
     !isQuietAutoScan(job?.result) &&
+    // 「フォルダ別に整理」は、移した結果と「元に戻す」を画面の中に出す。同じ知らせを重ねない
+    !(pathname === '/organize' && kind === 'bulk_move' && !job?.error) &&
     dismissedAt !== finishedAt
 
   useEffect(() => {

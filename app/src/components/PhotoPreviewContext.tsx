@@ -16,7 +16,7 @@ export function PhotoPreviewProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<PreviewState>(EMPTY_STATE)
   const [prevPath, setPrevPath] = useState(location.pathname)
 
-  // ページ遷移時は右インスペクターを自動クローズ（ギャラリー等の既存ペインと二重表示を防ぐ）
+  // ページ遷移時は右インスペクターを自動クローズ（前のページの写真が残らないように）
   if (prevPath !== location.pathname) {
     setPrevPath(location.pathname)
     if (state.activeItem !== null) {

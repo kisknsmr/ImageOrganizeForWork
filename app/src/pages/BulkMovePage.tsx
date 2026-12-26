@@ -21,7 +21,7 @@ function emptyText(vm: BulkMoveVM): string {
   if (!similar || similar.ready) return '似ている写真は見つかりませんでした。'
   if (similar.sample_count >= similar.min_samples) return 'このフォルダの写真は、全部が見本になっています。'
   if (vm.sampleIds.length >= similar.min_samples) {
-    return '見本の写真を、AIがまだ調べていません。先に「自動分類（AI）」で解析してください。'
+    return '見本の写真を、AIがまだ調べていません。先に「AI 自動分類」で解析してください。'
   }
   return `見本が足りません（いま ${similar.sample_count} 枚、${similar.min_samples} 枚以上必要）。「すべて」で移したい写真を選んでから、もう一度ここを押してください。`
 }

@@ -18,16 +18,6 @@
     clamp(220px, 18cqi, 300px);
 }
 
-.triage-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(240px, 22cqi, 320px);
-  align-items: start;
-  gap: 16px;
-  max-width: 1460px;
-  width: 100%;
-  margin: 0 auto;
-}
-
 .pane-resizer {
   position: relative;
   width: 0;
@@ -421,7 +411,6 @@
 @container content (max-width: 1020px) {
   .gallery-layout,
   .gallery-layout.with-folder,
-  .triage-layout,
   .workspace,
   .workspace.with-folder {
     grid-template-columns: minmax(0, 1fr);

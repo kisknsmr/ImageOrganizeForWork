@@ -70,6 +70,8 @@ EXPECTED_DB_MEMBERS = {
     '_path_used_by_other', 'ai_exclusion_prefix', 'forget_undone_moves', 'get_scan_snapshot',
     'includes_ai_folders', 'refresh_changed_files', 'relink_moved_files', 'restore_from_trash',
     'set_include_ai_folders',
+    # 2026-12-26 追加: フォルダ別に整理
+    'get_browse_folders', 'get_browse_page',
     # 2026-12-26 追加: 人物の統合の記録（元に戻す）、人物フォルダの場所、「別人」の答え
     '_person_snapshot', 'add_person_folder', 'forget_person_folders', 'get_different_faces',
     'get_people_merge', 'get_person_folder_files', 'get_person_folder_names', 'get_person_folders',

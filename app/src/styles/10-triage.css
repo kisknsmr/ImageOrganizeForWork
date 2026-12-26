@@ -2,23 +2,6 @@
  * 7. triage stage（固定高さライトテーブルで縦横写真切替時のガタつきを根絶）
  * ------------------------------------------------------------------- */
 
-.triage-page {
-  padding-top: 14px;
-}
-
-.triage-single {
-  max-width: 1140px;
-  width: 100%;
-  margin: 0 auto;
-}
-
-.triage-main {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-
 .triage-empty {
   min-height: 280px;
 }
@@ -108,7 +91,7 @@
   align-items: center;
   justify-content: center;
   width: 100%;
-  height: clamp(240px, calc(100dvh - 385px), 580px);
+  height: 580px;
   padding: 10px;
   border-radius: var(--md-shape-sm);
   background: var(--sunken);
@@ -118,10 +101,6 @@
 
 .light-table.is-zoomed {
   overflow: auto;
-}
-
-.light-table-glow {
-  display: none;
 }
 
 .photo-frame {
@@ -195,25 +174,6 @@
 .triage-stamp.skip {
   color: var(--skip);
   background: rgba(44, 35, 12, 0.78);
-}
-
-.photo-meta {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  height: 24px;
-  margin-top: 8px;
-  font-size: 0.78rem;
-  color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.photo-meta b {
-  color: var(--ink-2);
-  font-weight: 600;
 }
 
 .keybar {
@@ -313,36 +273,6 @@
   border-color: rgba(100, 190, 126, 0.56);
 }
 
-.film-wrap {
-  padding: 8px 12px;
-  border-radius: var(--md-shape-md);
-  background: var(--panel);
-  border: 1px solid var(--line);
-  box-shadow: var(--md-elevation-1);
-}
-
-.film-label {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 0.76rem;
-  color: var(--ink-3);
-  font-weight: 600;
-  margin: 0 2px 5px;
-}
-
-.film-label span:last-child {
-  font-weight: 500;
-}
-
-.film {
-  background: var(--sunken);
-  border: 1px solid var(--line);
-  border-radius: var(--md-shape-sm);
-  padding: 5px 7px;
-  height: 68px;
-}
-
 .film-frames {
   display: flex;
   gap: 8px;
@@ -379,16 +309,6 @@
   opacity: 0.92;
 }
 
-.film-frame .frame-no {
-  position: absolute;
-  left: 5px;
-  bottom: 2px;
-  font-size: 10px;
-  font-family: var(--font-mono);
-  color: #fff;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
-}
-
 .film-frame.next {
   border-color: var(--amber);
   box-shadow: 0 0 0 1px var(--amber);
@@ -412,10 +332,4 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-}
-
-.triage-hint {
-  font-size: 0.8rem;
-  color: var(--ink-3);
-  margin-left: auto;
 }
