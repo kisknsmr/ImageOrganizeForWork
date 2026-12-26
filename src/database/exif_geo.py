@@ -192,3 +192,32 @@ class ExifGeoMixin(DatabaseBase):
                 self.conn.commit()
             except sqlite3.Error as e:
                 logger.error(f"save_cached_geocode error: {e}")
+
+    # ------------------------------------------------------------------
+    # 自分で名前を付けた、よく行く場所
+    # ------------------------------------------------------------------
+    def list_named_places(self) -> List[dict]:
+        with self.lock:
+            rows = self.conn.execute("SELECT id, name, lat, lon FROM named_places ORDER BY id").fetchall()
+        return [{"id": pid, "name": name, "lat": lat, "lon": lon} for pid, name, lat, lon in rows]
+
+    def save_named_place(self, name: str, lat: float, lon: float, place_id: Optional[int] = None) -> int:
+        """場所に名前を付ける。place_id を渡すと、その場所の名前を付け直す。"""
+        with self.lock:
+            if place_id is not None:
+                changed = self.conn.execute(
+                    "UPDATE named_places SET name = ? WHERE id = ?", (name, place_id)).rowcount
+                if changed:
+                    self.conn.commit()
+                    return place_id
+            cursor = self.conn.execute(
+                "INSERT INTO named_places (name, lat, lon, created_at) VALUES (?, ?, ?, ?)",
+                (name, lat, lon, time.time()))
+            self.conn.commit()
+            return int(cursor.lastrowid)
+
+    def delete_named_place(self, place_id: int) -> bool:
+        with self.lock:
+            removed = self.conn.execute("DELETE FROM named_places WHERE id = ?", (place_id,)).rowcount
+            self.conn.commit()
+            return removed > 0

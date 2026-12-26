@@ -42,7 +42,12 @@ export type AiCategoryPreviewItem = {
 export type AiDiscoveredCategory = {
   id: string
   name: string
-  source: 'builtin' | 'custom' | 'cluster' | 'regroup'
+  /** folder: もう分けたフォルダに似た写真 / place: 名前を付けた場所の写真 / cluster・regroup: 新しいまとまり */
+  source: 'builtin' | 'custom' | 'folder' | 'place' | 'cluster' | 'regroup'
+  /** もうあるフォルダへ入れるとき、その場所。無ければ、名前のフォルダを新しく作る */
+  folder?: string | null
+  /** まとまりの手がかり（日付・地名・もとのフォルダなど） */
+  clues?: string
   count: number
   avg_score: number
   min_score: number
@@ -50,6 +55,38 @@ export type AiDiscoveredCategory = {
   file_ids: number[]
   items: AiCategoryPreviewItem[]
 }
+
+/** よく行く場所。name が無ければ、まだ名前を付けていない */
+export type AiPlace = {
+  id: number | null
+  name: string | null
+  lat: number
+  lon: number
+  /** 地名（市区町村）。アプリの中の一覧から引いたもの */
+  area: string | null
+  /** 写真を撮った日の数 */
+  days: number
+  count: number
+  /** まだ分けていない写真の数 */
+  unsorted_count: number
+  first_day: string | null
+  last_day: string | null
+  file_ids: number[]
+  items: AiCategoryPreviewItem[]
+}
+
+export type AiPlacesResponse = {
+  places: AiPlace[]
+  photo_count: number
+  located_count: number
+  /** 前後に撮った写真から場所を借りた写真の数 */
+  borrowed_count: number
+  /** 撮影日時と場所を、まだ読んでいない写真の数 */
+  unread_count: number
+}
+
+/** 移す 1 組。folder があれば、そのもうあるフォルダへ入れる */
+export type AiMovePlan = { name: string; file_ids: number[]; folder?: string | null }
 
 /** 未分類の写真だけをまとめ直した結果 */
 export type AiRegroupResponse = {

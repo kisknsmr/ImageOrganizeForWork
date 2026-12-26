@@ -146,6 +146,13 @@ class SchemaMixin(DatabaseBase):
                     raw_display TEXT,
                     updated_at REAL NOT NULL,
                     PRIMARY KEY (lat_key, lon_key))''')
+                # 自分で名前を付けた、よく行く場所（自動分類の手がかり）
+                c.execute('''CREATE TABLE IF NOT EXISTS named_places (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    lat REAL NOT NULL,
+                    lon REAL NOT NULL,
+                    created_at REAL NOT NULL)''')
                 self.conn.commit()
             except sqlite3.Error as e:
                 logger.error(f"Failed to initialize database: {e}")

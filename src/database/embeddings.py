@@ -3,13 +3,29 @@ import logging
 import os
 import sqlite3
 import time
-from typing import Callable, List, Optional, Tuple
+from typing import Callable, List, NamedTuple, Optional, Tuple
 
-from src.utils import is_in_skipped_folder, path_under_root
+from src.utils import AI_PEOPLE_PREFIX, is_in_ai_folder, is_in_skipped_folder, path_under_root
 
 from .base import DatabaseBase
 
 logger = logging.getLogger(__name__)
+
+
+class SortingPhoto(NamedTuple):
+    """自動分類で見る写真 1 枚の記録"""
+
+    id: int
+    path: str
+    filename: str
+    status: str
+    #: 仕分けの対象か。False は、もう分けたフォルダに入っている写真（見本に使う）
+    is_target: bool
+    taken_at: Optional[float]
+    taken_source: Optional[str]
+    lat: Optional[float]
+    lon: Optional[float]
+    vector: bytes
 
 
 class EmbeddingsMixin(DatabaseBase):
@@ -180,6 +196,40 @@ class EmbeddingsMixin(DatabaseBase):
             except sqlite3.Error as e:
                 logger.error(f"load_embeddings_raw error: {e}")
                 return []
+
+    def load_sorting_photos(self, model_name: str, include_videos: bool = False) -> List[SortingPhoto]:
+        """
+        AI の特徴がある写真を、撮影日時と位置つきで返す。もう分けたフォルダの写真も含む。
+
+        人物フォルダの写真は、ほかの場所にある写真への近道なので含めない。
+        """
+        root_path = self.get_setting("root_path")
+        is_excluded = self._ai_exclusion_rule()
+        links = self._link_dest_keys()
+        with self.lock:
+            rows = self.conn.execute(
+                """SELECT f.id, f.path, f.filename, f.status, f.extension,
+                          x.taken_at, x.taken_source, x.lat, x.lon, e.vector
+                   FROM files f
+                   INNER JOIN file_embeddings e ON f.id = e.file_id AND e.model_name = ? AND e.dim > 0
+                   LEFT JOIN file_exif x ON f.id = x.file_id
+                   WHERE f.status != 'trash'
+                   ORDER BY f.id""",
+                (model_name,),
+            ).fetchall()
+        photos = []
+        for fid, path, name, status, ext, taken_at, taken_source, lat, lon, vector in rows:
+            if root_path and not path_under_root(path, root_path):
+                continue
+            if is_in_ai_folder(path, AI_PEOPLE_PREFIX):
+                continue
+            if links and os.path.normcase(os.path.normpath(path)) in links:
+                continue
+            if not include_videos and self._is_video_entry(path, ext):
+                continue
+            photos.append(SortingPhoto(fid, path, name or os.path.basename(path), status, not is_excluded(path),
+                                       taken_at, taken_source, lat, lon, vector))
+        return photos
 
     def clear_embeddings(self, model_name: Optional[str] = None) -> int:
         """保存済みの埋め込みをクリアする。"""

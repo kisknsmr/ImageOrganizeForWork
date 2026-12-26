@@ -79,6 +79,8 @@ EXPECTED_DB_MEMBERS = {
     'mark_different_faces', 'record_people_merge', 'save_people_merge_files',
     'count_files_needing_face_hq', 'get_files_needing_face_hq', 'is_face_hq_enabled', 'save_face_hq',
     'set_face_hq_enabled', 'undo_people_merge_rows', 'unmark_different_faces', 'update_move_destination',
+    # 2026-12-26 追加: 自動分類の手がかり（日時・場所・分けたフォルダ）、名前を付けた場所
+    'load_sorting_photos', 'list_named_places', 'save_named_place', 'delete_named_place',
 }
 
 #: 読み込み時に PIL の画素数上限（200MP 級の写真対策）を緩める処理

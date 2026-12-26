@@ -11,7 +11,7 @@ from src.database import DatabaseManager
 from src.services.callbacks import PauseHook, ProgressCallback, StatusCallback, StopPredicate
 from src.services.move_service import move_groups
 from src.services.organize_service import sanitize_folder_name
-from src.utils import ensure_ai_folder_name
+from src.utils import ensure_ai_folder_name, path_under_root
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +21,18 @@ def default_destination(db: DatabaseManager) -> str:
     if not root:
         return ""
     return os.path.join(os.path.normpath(root), "カテゴリー別")
+
+
+def existing_folder(db: DatabaseManager, path: str) -> str:
+    """行き先に使う、もうあるフォルダ。対象フォルダの外・ゴミ箱・無いフォルダは使えない。"""
+    root = db.get_setting("root_path")
+    folder = os.path.normpath(path.strip()) if path.strip() else ""
+    if not root or not folder or not path_under_root(folder, root) or not os.path.isdir(folder):
+        raise ValueError("行き先のフォルダが見つからないか、対象フォルダの外にあります")
+    trash = db.get_trash_folder()
+    if trash and path_under_root(folder, trash):
+        raise ValueError("ゴミ箱は行き先にできません")
+    return folder
 
 
 def last_folder_number(db: DatabaseManager, stem: str) -> int:
@@ -45,6 +57,7 @@ def apply_category_plan(
 ) -> dict:
     """
     選択されたカテゴリー計画を <destination_root>/_AI_<カテゴリー名>/ 直下へ移動し、
+    （folder を持つものは、そのもうあるフォルダへ移動し）
     Undo 用の移動履歴（move_history）を記録する。
     進捗コールバック・一時停止・中止（途中まで移動した分の Undo 保証）に対応。
     """
@@ -56,8 +69,12 @@ def apply_category_plan(
     for cat in categories:
         name = sanitize_folder_name(str(cat.get("name", "")).strip())
         label = ensure_ai_folder_name(name, config.AI_FOLDER_PREFIX)
+        folder = os.path.join(root, label)
+        if cat.get("folder"):
+            folder = existing_folder(db, str(cat["folder"]))
+            label = os.path.basename(folder)
         file_ids = [int(fid) for fid in cat.get("file_ids", [])]
-        groups.append({"folder": os.path.join(root, label), "label": label, "file_ids": file_ids})
+        groups.append({"folder": folder, "label": label, "file_ids": file_ids})
     return move_groups(db, groups, status_cb=status_cb, progress_cb=progress_cb,
                        should_stop=should_stop, wait_if_paused=wait_if_paused)
 

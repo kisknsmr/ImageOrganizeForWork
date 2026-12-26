@@ -14,6 +14,7 @@ from ..schemas import (
     AiReviewCancelFilesRequest,
     AiReviewCancelFolderRequest,
     CustomConceptRequest,
+    NamedPlaceRequest,
 )
 
 router = APIRouter()
@@ -110,6 +111,10 @@ def ai_categories_discover(
     only_unsorted: bool = False,
     include_videos: bool = False,
     max_preview_items: int = Query(12, ge=1, le=50),
+    photos_per_group: int = Query(30, ge=2, le=500),
+    learn_folders: bool = True,
+    use_context: bool = True,
+    min_confidence: float = Query(0.8, ge=0.5, le=0.99),
 ) -> dict:
     caps = ai_category_service.runtime_capabilities()
     if not caps["available"]:
@@ -125,7 +130,31 @@ def ai_categories_discover(
         only_unsorted=only_unsorted,
         max_preview_items=max_preview_items,
         include_videos=include_videos,
+        photos_per_group=photos_per_group,
+        learn_folders=learn_folders,
+        use_context=use_context,
+        min_confidence=min_confidence,
     )
+
+
+@router.get("/api/ai/places")
+def ai_places(include_videos: bool = False) -> dict:
+    """名前を付けた場所と、よく行く場所の一覧。"""
+    return ai_category_service.list_places(state.db, include_videos=include_videos)
+
+
+@router.post("/api/ai/places")
+def ai_places_save(payload: NamedPlaceRequest) -> dict:
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="場所の名前を入れてください")
+    place_id = state.db.save_named_place(name, payload.lat, payload.lon, payload.id)
+    return {"ok": True, "id": place_id, "name": name}
+
+
+@router.delete("/api/ai/places/{place_id}")
+def ai_places_delete(place_id: int) -> dict:
+    return {"ok": True, "removed": state.db.delete_named_place(place_id)}
 
 
 @router.post("/api/ai/categories/regroup")
@@ -167,12 +196,23 @@ def ai_concepts_delete(name: str) -> dict:
     return {"ok": True, "removed": removed}
 
 
+def _check_folders(payload: AiCategoryApplyRequest) -> None:
+    """もうあるフォルダへ入れる分は、動かし始める前に、使ってよい場所か確かめる。"""
+    for category in payload.categories:
+        if category.folder:
+            try:
+                ai_category_service.existing_folder(state.db, category.folder)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.post("/api/ai/categories/apply")
 def ai_categories_apply(payload: AiCategoryApplyRequest) -> dict:
     root = os.path.normpath(payload.destination_root)
     parent = os.path.dirname(root) or root
     if not os.path.isdir(root) and not os.path.isdir(parent):
         raise HTTPException(status_code=400, detail="出力先フォルダ（または親フォルダ）が存在しません")
+    _check_folders(payload)
     try:
         os.makedirs(root, exist_ok=True)
     except OSError as exc:
@@ -193,6 +233,7 @@ def ai_categories_apply_start(payload: AiCategoryApplyRequest) -> dict:
     parent = os.path.dirname(root) or root
     if not os.path.isdir(root) and not os.path.isdir(parent):
         raise HTTPException(status_code=400, detail="出力先フォルダ（または親フォルダ）が存在しません")
+    _check_folders(payload)
     try:
         os.makedirs(root, exist_ok=True)
     except OSError as exc:

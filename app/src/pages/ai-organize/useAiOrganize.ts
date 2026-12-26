@@ -1,9 +1,17 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { api } from '../../api/client'
-import { useJobStatus } from '../../components/useJobStatus'
+import { useJobStatus, useOnJobFinished } from '../../components/useJobStatus'
 import { getApiErrorMessage, useToast } from '../../components/useToast'
-import type { AiDiscoveredCategory, AiRegroupResponse, OrganizeGroup, OrganizeUnit } from '../../types'
+import type {
+  AiDiscoveredCategory,
+  AiMovePlan,
+  AiRegroupResponse,
+  OrganizeGroup,
+  OrganizeUnit,
+} from '../../types'
+import { lastSegment } from '../../utils/dayGroups'
+import { STRICTNESS, type Strictness } from './choices'
 
 export type OrganizeTab = 'ai' | 'cross' | 'time'
 
@@ -14,7 +22,11 @@ export function useAiOrganize() {
   const [tab, setTab] = useState<OrganizeTab>('ai')
 
   // --- Phase 1: AI 自動カテゴリー発見 state ---
-  const [minScore, setMinScore] = useState(0.22)
+  const [strictness, setStrictness] = useState<Strictness>('normal')
+  // 新しいまとまり 1 組の枚数のめやす。小さいほど細かく分かれる
+  const [photosPerGroup, setPhotosPerGroup] = useState(30)
+  const [learnFolders, setLearnFolders] = useState(true)
+  const [useContext, setUseContext] = useState(true)
   const [minCategoryCount, setMinCategoryCount] = useState(5)
   const [includeClusters, setIncludeClusters] = useState(true)
   const [onlyUnsorted, setOnlyUnsorted] = useState(false)
@@ -23,6 +35,8 @@ export function useAiOrganize() {
   const [aiNames, setAiNames] = useState<Record<string, string>>({})
   const [aiIncluded, setAiIncluded] = useState<Record<string, boolean>>({})
   const [movingCatIds, setMovingCatIds] = useState<string[]>([])
+  // 候補から外した写真（候補の番号 → 写真の番号）。外した写真は移さない
+  const [aiDropped, setAiDropped] = useState<Record<string, number[]>>({})
   const [newConceptName, setNewConceptName] = useState('')
   const [newConceptPrompt, setNewConceptPrompt] = useState('')
   const [showAddConcept, setShowAddConcept] = useState(false)
@@ -60,15 +74,28 @@ export function useAiOrganize() {
   const isPaused = status.data?.paused ?? false
 
   const discover = useQuery({
-    queryKey: ['ai-discover', minScore, minCategoryCount, includeClusters, onlyUnsorted, includeVideos],
+    queryKey: [
+      'ai-discover',
+      strictness,
+      minCategoryCount,
+      includeClusters,
+      onlyUnsorted,
+      includeVideos,
+      photosPerGroup,
+      learnFolders,
+      useContext,
+    ],
     queryFn: () =>
       api.aiDiscoverCategories({
-        minScore,
+        ...STRICTNESS[strictness],
         minCategoryCount,
         includeUnknownClusters: includeClusters,
         onlyUnsorted,
         includeVideos,
         maxPreviewItems: 10,
+        photosPerGroup,
+        learnFolders,
+        useContext,
       }),
     enabled:
       tab === 'ai' &&
@@ -79,21 +106,18 @@ export function useAiOrganize() {
     placeholderData: keepPreviousData,
   })
 
-  // ジョブが完了・中止・一時停止したタイミングでだけ一覧と統計を再取得（実行中のチラつきを防ぐ）
-  const wasRunning = useRef(false)
-  const wasPaused = useRef(false)
-  useEffect(() => {
-    const finished = wasRunning.current && !jobRunning
-    const pausedNow = jobRunning && !wasPaused.current && isPaused
-    if (finished || pausedNow) {
-      queryClient.invalidateQueries({ queryKey: ['ai-capabilities'] })
-      queryClient.invalidateQueries({ queryKey: ['ai-discover'] })
-      queryClient.invalidateQueries({ queryKey: ['stats'] })
-      queryClient.invalidateQueries({ queryKey: ['folders'] })
+  // 処理が終わったとき・一時停止したときだけ読み直す（実行中のチラつきを防ぐ）
+  const refreshAll = () => {
+    for (const key of ['ai-capabilities', 'ai-discover', 'ai-places', 'stats', 'folders']) {
+      queryClient.invalidateQueries({ queryKey: [key] })
     }
-    wasRunning.current = jobRunning
-    wasPaused.current = isPaused
-  }, [jobRunning, isPaused, queryClient])
+  }
+  useOnJobFinished(status.data, refreshAll)
+  const onPaused = useEffectEvent(refreshAll)
+  const pausedNow = jobRunning && isPaused
+  useEffect(() => {
+    if (pausedNow) onPaused()
+  }, [pausedNow])
 
   const startEmbed = useMutation({
     mutationFn: () => api.aiEmbedStart(includeVideos),
@@ -124,7 +148,7 @@ export function useAiOrganize() {
     mutationFn: (payload: {
       dest: string
       catIds: string[]
-      categories: Array<{ name: string; file_ids: number[] }>
+      categories: AiMovePlan[]
     }) => api.aiApplyCategoriesStart(payload.dest, payload.categories),
     onSuccess: (res, vars) => {
       setMovingCatIds(vars.catIds)
@@ -186,8 +210,17 @@ export function useAiOrganize() {
   }
   // 既定はすべて未チェック：人間が確認してチェックを入れたカテゴリーだけ実行し、それ以外は触らない
   const isAiIncluded = (cat: AiDiscoveredCategory) => aiIncluded[cat.id] ?? false
-  const selectedAiCategories = categories.filter(isAiIncluded)
-  const selectedAiFileCount = selectedAiCategories.reduce((sum, c) => sum + c.count, 0)
+  /** 候補のうち、実際に移す写真（外した写真を除く） */
+  const keptIds = (cat: AiDiscoveredCategory) => {
+    const dropped = new Set(aiDropped[cat.id])
+    return dropped.size > 0 ? cat.file_ids.filter((id) => !dropped.has(id)) : cat.file_ids
+  }
+  const setKeptIds = (cat: AiDiscoveredCategory, ids: number[]) => {
+    const kept = new Set(ids)
+    setAiDropped((prev) => ({ ...prev, [cat.id]: cat.file_ids.filter((id) => !kept.has(id)) }))
+  }
+  const selectedAiCategories = categories.filter((cat) => isAiIncluded(cat) && keptIds(cat).length > 0)
+  const selectedAiFileCount = selectedAiCategories.reduce((sum, c) => sum + keptIds(c).length, 0)
   const aiDestRoot = aiDestInput ?? discover.data?.destination_default ?? ''
 
   const runAiApply = (targetCategories: AiDiscoveredCategory[]) => {
@@ -198,17 +231,21 @@ export function useAiOrganize() {
     }
     const payload = targetCategories.map((c) => ({
       name: (aiNames[c.id] ?? c.name).trim() || c.name,
-      file_ids: c.file_ids,
+      file_ids: keptIds(c),
+      folder: c.folder,
     }))
     const totalMove = payload.reduce((s, c) => s + c.file_ids.length, 0)
     const namesPreview = payload
       .slice(0, 6)
-      .map((c) => `  ・${withAiPrefix(c.name)} (${c.file_ids.length.toLocaleString()} 枚)`)
+      .map((c) => {
+        const where = c.folder ? `${lastSegment(c.folder)}（もうあるフォルダ）` : withAiPrefix(c.name)
+        return `  ・${where} ${c.file_ids.length.toLocaleString()} 枚`
+      })
       .join('\n')
     const more = payload.length > 6 ? `\n  …ほか ${payload.length - 6} カテゴリー` : ''
     const ok = window.confirm(
       `チェックした ${payload.length} カテゴリー（計 ${totalMove.toLocaleString()} 枚）のみ移動します（未チェックは触りません）。\n` +
-        `移動先: ${dest}\\${aiPrefix}<カテゴリー名>\\\n\n${namesPreview}${more}\n\n` +
+        `新しく作るフォルダの場所: ${dest}\n\n${namesPreview}${more}\n\n` +
         `※「${aiPrefix}」付きフォルダは次回のスキャン・AI解析から自動で除外されます。\n` +
         '（あとから「これまでの移動」の「元に戻す」で戻せます）\n実行しますか？',
     )
@@ -282,8 +319,14 @@ export function useAiOrganize() {
     refetchStatus,
     tab,
     setTab,
-    minScore,
-    setMinScore,
+    strictness,
+    setStrictness,
+    photosPerGroup,
+    setPhotosPerGroup,
+    learnFolders,
+    setLearnFolders,
+    useContext,
+    setUseContext,
     minCategoryCount,
     setMinCategoryCount,
     includeClusters,
@@ -344,6 +387,8 @@ export function useAiOrganize() {
     aiPrefix,
     withAiPrefix,
     isAiIncluded,
+    keptIds,
+    setKeptIds,
     selectedAiCategories,
     selectedAiFileCount,
     aiDestRoot,

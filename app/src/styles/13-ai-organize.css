@@ -818,3 +818,178 @@
   align-items: center;
   gap: 6px;
 }
+
+/* 候補の種類ごとの見出し */
+.ai-cat-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ai-cat-section-head {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  padding-top: 6px;
+}
+
+.ai-cat-section-head h3 {
+  margin: 0;
+  font-size: 1rem;
+  white-space: nowrap;
+}
+
+.ai-cat-section-count {
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ai-cat-section-hint {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 名前の行と、その下の手がかり */
+.ai-cat-naming {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.ai-cat-folder {
+  display: flex;
+  align-items: center;
+  height: var(--control-height);
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-cat-clues {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 20px;
+  font-size: 0.78rem;
+}
+
+.ai-cat-clues > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-cat-clues .link-button {
+  flex-shrink: 0;
+}
+
+/* よく行く場所 */
+.places-head {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.places-head h3 {
+  margin: 0;
+  font-size: 1rem;
+  white-space: nowrap;
+}
+
+.places-head > .muted {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.84rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.places-note {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.place-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.place-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 360px);
+  align-items: center;
+  gap: 8px 16px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+
+.place-row.named .place-about b::before {
+  content: '●';
+  margin-right: 6px;
+  color: var(--amber);
+}
+
+.place-about {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.place-about b {
+  font-size: 0.94rem;
+}
+
+.place-row .ai-cat-thumbs {
+  grid-template-columns: repeat(6, 48px);
+  gap: 4px;
+}
+
+.place-row .ai-mini-more {
+  font-size: 0.72rem;
+}
+
+.place-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.place-name .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.place-name .button {
+  flex-shrink: 0;
+}
+
+@container content (max-width: 960px) {
+  .place-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .place-name {
+    grid-column: 1 / -1;
+  }
+
+  .places-head {
+    flex-wrap: wrap;
+  }
+}

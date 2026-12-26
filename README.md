@@ -11,6 +11,7 @@ AI を併用できる画像整理・管理用デスクトップアプリです�
 | メイン | フォルダ同期（Scan）、詳細解析（Analyze）、取込前処理 |
 | クリーンアップ | 重複（MD5）、ピンボケ（くっきり度 1〜100）、類似（pHash + AI の特徴で同じ場面かを確認）、極小ファイル削除、空フォルダ削除 |
 | 整理 | フォルダ別に整理（フォルダを選んで、残す・捨てる・移す）、手動仕分け、スマート整理（イベントグルーピング）、削除済み一覧 |
+| AI 自動分類 | もう分けたフォルダを見本にした行き先の提案（正しい見込みつき）、テーマ別、見た目・撮影日時・場所の近い写真のまとまり、よく行く場所への名前付け。地名はアプリの中の一覧で調べ、写真の位置は外へ送らない |
 
 ## 対応フォーマット
 
@@ -156,10 +157,12 @@ ImageOrganizeForWork/
 │   ├── api/                 # API 窓口（routes/ に機能ごと、state.py に共有の DB とジョブ係）
 │   ├── database/            # SQLite の操作（機能ごとの部品を manager.py で1つに合体）
 │   ├── services/            # スキャン・解析・AI・人物・クロス分類などの処理
+│   ├── data/                # 地名の一覧（写真の位置から市区町村の名前を引く）
 │   ├── config.py
 │   ├── event_grouper.py     # イベントベースのグルーピング（Qt 非依存）
 │   ├── image_formats.py
 │   └── utils.py
+├── tools/                   # 地名の一覧を作り直す道具（ふだんは使わない）
 ├── tests/                   # unittest（python tests/run_tests.py）
 └── docs/refactoring/        # ファイル分割の設計書・手順書
 ```
@@ -175,7 +178,7 @@ ImageOrganizeForWork/
 | フォルダ別に整理 | `pages/OrganizePage.tsx`・`pages/organize/` | `browse.py`（一覧）・`files.py`（判定） | — | `file_queries.py`・`triage.py` |
 | ゴミ箱・ファイルの移動 | `pages/TrashPage.tsx` | `files.py`・`folders.py` | — | `file_ops.py` |
 | 重複・ピンボケ・極小・類似 | `pages/DuplicatesPage.tsx` ほか | `cleanup.py` | `duplicate_service.py` | `cleanup.py` |
-| AI 自動カテゴリー | `pages/AiOrganizePage.tsx`・`pages/ai-organize/` | `ai.py` | `ai_category_service/` | `embeddings.py`・`categories.py`・`move_history.py` |
+| AI 自動カテゴリー | `pages/AiOrganizePage.tsx`・`pages/ai-organize/` | `ai.py` | `ai_category_service/` | `embeddings.py`・`categories.py`・`move_history.py`・`exif_geo.py`（名前を付けた場所） |
 | 日時イベントまとめ | `pages/ai-organize/TimeGroupsTab.tsx` | `organize.py` | `organize_service.py`・`move_service.py`（移動と記録） | `move_history.py` |
 | まとめて移す | `pages/BulkMovePage.tsx`・`pages/bulk-move/` | `bulk_move.py` | `bulk_move_service.py`・`move_service.py`（移動と記録） | `move_history.py` |
 | クロス分類 | `components/CrossEventPanel.tsx`・`components/cross-event/` | `cross_events.py` | `cross_event_service/` | `exif_geo.py` |
@@ -208,3 +211,5 @@ python tests/run_tests.py
 ## 謝辞
 
 Tauri、React、FastAPI、OpenCV、Pillow、scikit-learn エコシステムを利用しています。
+
+地名の一覧（`src/data/area_names.npz`）は、[GeoNames](https://www.geonames.org/) のデータ（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）を、市区町村の名前と位置だけに絞って加工したものです。

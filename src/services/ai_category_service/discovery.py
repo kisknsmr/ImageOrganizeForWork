@@ -1,14 +1,28 @@
-"""AI 自動カテゴリー: 特徴ベクトルからカテゴリー候補と未知のまとまりを見つける。"""
+"""
+AI 自動カテゴリー: まだ分けていない写真の、フォルダ候補を作る。
+
+写真 1 枚は 1 つの候補にだけ入れる。確かな手がかりから順に決める。
+  1. 名前を付けた場所で撮った写真
+  2. 自分で足したカテゴリーに合う写真
+  3. もう分けたフォルダの写真に似た写真
+  4. 標準のテーマ（食事・旅行など）に合う写真
+  5. 残りのうち、見た目・出来事・場所の近い写真のまとまり
+"""
 from __future__ import annotations
 
 import logging
+import os
 import re
-from typing import Optional
+import threading
+from collections import Counter
+from typing import Optional, Sequence
 
 import numpy as np
 
 from src.config import config
 from src.database import DatabaseManager
+from src.database.embeddings import SortingPhoto
+from src.utils import AI_FOLDER_PREFIX, USER_FOLDER_PREFIX, strip_folder_mark
 
 from .clip_engine import (
     MODEL_ID,
@@ -16,10 +30,19 @@ from .clip_engine import (
     _engine,
 )
 from .concepts import DEFAULT_CONCEPT_CATALOG, ConceptSpec
+from .context import PhotoContext, build_context
+from .grouping import group_photos
+from .learning import suggest_folders
 from .moves import default_destination, last_folder_number
+from .naming import NameBook, describe_group
+from .places import at_place
 
 logger = logging.getLogger(__name__)
 
+#: 見本がこれより少ないフォルダは、似ているかどうかを当てにできない
+MIN_FOLDER_SAMPLES = 20
+#: まとまりの写真のうち、この割合が同じテーマに近ければ、手がかりとして見せる
+_THEME_SHARE = 0.6
 
 _SCREENSHOT_RE = re.compile(
     r"(screenshot|screen[\s_-]?shot|スクリーンショット|スクショ|snip|capture_\d+)",
@@ -62,63 +85,70 @@ def _build_concept_specs(db: DatabaseManager) -> list[ConceptSpec]:
     return specs
 
 
-def _discover_unknown_clusters(
-    embeddings: np.ndarray,
-    unmatched_indices: list[int],
-    min_cluster_size: int,
-    max_clusters: int = 8,
-) -> tuple[list[dict], list[int]]:
+def _marked_folder(path: str) -> Optional[str]:
+    """写真が入っている、印（_AI_ / _MY_）の付いたいちばん上のフォルダ。無ければ None。"""
+    parts = os.path.dirname(os.path.normpath(path)).split(os.sep)
+    for depth, part in enumerate(parts, start=1):
+        if part.startswith((AI_FOLDER_PREFIX, USER_FOLDER_PREFIX)):
+            return os.sep.join(parts[:depth])
+    return None
+
+
+def _group_similarity(photos_per_group: int) -> float:
     """
-    標準辞書に当てはまらなかった写真群から、視覚的に似ているまとまりを自動発掘する。
+    まとまりの中心から、どこまで離れた写真を入れるか。細かく分けるときほど、よく似た写真だけにする。
+
+    まだ分けていない写真 2,752 枚で、ざっくり・ふつう・細かくが 26・60・114 組に分かれた値。
     """
-    n = len(unmatched_indices)
-    if n < max(6, min_cluster_size * 2):
-        return [], unmatched_indices
+    if photos_per_group >= 45:
+        return 0.68
+    return 0.72 if photos_per_group >= 20 else 0.78
 
-    from sklearn.cluster import MiniBatchKMeans
 
-    sub = embeddings[unmatched_indices]
-    k = min(max(3, n // max(min_cluster_size * 2, 12)), 20)
-    k = min(k, n - 1)
-    if k < 2:
-        return [], unmatched_indices
+def _theme_clue(best: np.ndarray, specs: list[ConceptSpec]) -> str:
+    """まとまりの写真の多くが、どのテーマに近いか。"""
+    number, count = Counter(int(i) for i in best).most_common(1)[0]
+    return f"「{specs[number].name}」に近い" if count >= len(best) * _THEME_SHARE else ""
 
-    km = MiniBatchKMeans(n_clusters=k, random_state=42, batch_size=min(256, n), n_init=3)
-    labels = km.fit_predict(sub)
 
-    clusters: list[dict] = []
-    consumed: set[int] = set()
-    for cid in range(k):
-        member_local = np.flatnonzero(labels == cid)
-        if member_local.size < min_cluster_size:
-            continue
-        vecs = sub[member_local]
-        centroid = vecs.mean(axis=0)
-        norm = float(np.linalg.norm(centroid))
-        if norm < 1e-12:
-            continue
-        centroid /= norm
-        sims = vecs @ centroid
-        mean_sim = float(sims.mean())
-        # バラバラな寄せ集めを除外し、視覚的な凝集度が高いまとまりだけ提案する
-        if mean_sim < 0.72:
-            continue
-        order = np.argsort(-sims)
-        ordered_global = [unmatched_indices[int(member_local[o])] for o in order]
-        clusters.append(
-            {
-                "mean_similarity": round(mean_sim, 3),
-                "indices": ordered_global,
-                "scores": [float(sims[o]) for o in order],
-            }
-        )
-        consumed.update(ordered_global)
+class _LearnedCache:
+    """直前に見本から決めた行き先。条件のつまみを動かすたびに、同じ計算をやり直さないため"""
 
-    clusters.sort(key=lambda c: len(c["indices"]), reverse=True)
-    clusters = clusters[:max_clusters]
-    kept_set = {idx for c in clusters for idx in c["indices"]}
-    remaining = [idx for idx in unmatched_indices if idx not in kept_set]
-    return clusters, remaining
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._key: Optional[int] = None
+        self._value: tuple[np.ndarray, np.ndarray] = (np.empty(0), np.empty(0))
+
+    def get(self, vectors, context: PhotoContext, label, kinds: int, targets) -> tuple[np.ndarray, np.ndarray]:
+        key = hash((vectors.tobytes(), label.tobytes(), targets.tobytes(), context.event.tobytes(),
+                    context.lat.tobytes(), context.lon.tobytes()))
+        with self._lock:
+            if key != self._key:
+                self._value = suggest_folders(vectors, context, label, kinds, targets)
+                self._key = key
+            return self._value
+
+
+_learned = _LearnedCache()
+
+
+def _theme_scores(clip: OnnxClipEngine, specs: list[ConceptSpec], vectors: np.ndarray,
+                  photos: Sequence[SortingPhoto]) -> np.ndarray:
+    """写真 × テーマの近さ。"""
+    prompts = clip.encode_texts([prompt for spec in specs for prompt in spec.prompts])
+    themes, start = [], 0
+    for spec in specs:
+        mean = prompts[start:start + len(spec.prompts)].mean(axis=0)
+        themes.append(mean / max(float(np.linalg.norm(mean)), 1e-12))
+        start += len(spec.prompts)
+    scores = vectors @ np.stack(themes, axis=0).T
+    # スクリーンショットは、ファイル名でも見分けられる
+    screenshot = next((i for i, spec in enumerate(specs) if spec.name == "スクリーンショット"), None)
+    if screenshot is not None:
+        for row, photo in enumerate(photos):
+            if _SCREENSHOT_RE.search(photo.filename):
+                scores[row, screenshot] += 0.08
+    return scores
 
 
 def discover_categories(
@@ -130,169 +160,133 @@ def discover_categories(
     max_preview_items: int = 12,
     engine: Optional[OnnxClipEngine] = None,
     include_videos: bool = False,
+    photos_per_group: int = 30,
+    learn_folders: bool = True,
+    use_context: bool = True,
+    min_confidence: float = 0.8,
 ) -> dict:
     """
-    保存済み CLIP ベクトルからカテゴリーフォルダ候補を自動発見して返す。
-    全件再分類は行列積のみのため、26,490 枚でも 0.2 秒以内で応答する。
+    保存済みの AI の特徴から、フォルダ候補を作って返す（写真も記録も変えない）。
+
+    photos_per_group: 新しいまとまり 1 組の枚数のめやす。小さいほど細かく分かれる
+    learn_folders: もう分けたフォルダを見本にする
+    use_context: 撮影日時と場所も使って、まとまりを作る
+    min_confidence: 見本のフォルダに入れてよいとする、正しさの見込み
     """
-    clip = engine or _engine
-    embed_stats = db.get_embedding_stats(MODEL_ID, include_videos=include_videos)
-    raw_rows = db.load_embeddings_raw(
-        MODEL_ID, only_unsorted=only_unsorted, include_videos=include_videos
-    )
+    everything = db.load_sorting_photos(MODEL_ID, include_videos=include_videos)
     specs = _build_concept_specs(db)
-
-    if not raw_rows:
-        return {
-            "embedding_stats": embed_stats,
-            "analyzed_count": 0,
-            "categories": [],
-            "unclassified_count": 0,
-            "unclassified_ids": [],
-            "unclassified_items": [],
-            "available_concepts": [{"name": s.name, "source": s.source} for s in specs],
-            "destination_default": default_destination(db),
-            "ai_folder_prefix": config.AI_FOLDER_PREFIX,
-        }
-
-    # (N, 512) 埋め込み行列を復元
-    vecs = [np.frombuffer(r[7], dtype=np.float32) for r in raw_rows]
-    matrix = np.vstack(vecs)
-    n_files = matrix.shape[0]
-
-    # 全コンセプトの平均テキスト埋め込みを計算 (C, 512)
-    all_prompts: list[str] = []
-    slices: list[tuple[int, int]] = []
-    for spec in specs:
-        start = len(all_prompts)
-        all_prompts.extend(spec.prompts)
-        slices.append((start, len(all_prompts)))
-
-    prompt_embeds = clip.encode_texts(all_prompts)
-    concept_vecs = []
-    for start, end in slices:
-        v = prompt_embeds[start:end].mean(axis=0)
-        v = v / max(float(np.linalg.norm(v)), 1e-12)
-        concept_vecs.append(v)
-    concept_matrix = np.stack(concept_vecs, axis=0)  # (C, 512)
-
-    # コサイン類似度行列 (N, C)
-    sims = matrix @ concept_matrix.T
-
-    # スクリーンショット等の明確なファイル名ルール補正
-    screenshot_idx = next((i for i, s in enumerate(specs) if s.name == "スクリーンショット"), None)
-    if screenshot_idx is not None:
-        for i, row in enumerate(raw_rows):
-            filename = row[2] or ""
-            if _SCREENSHOT_RE.search(filename):
-                sims[i, screenshot_idx] += 0.08
-
-    best_idx = np.argmax(sims, axis=1)
-    best_scores = sims[np.arange(n_files), best_idx]
-
-    # 確信度しきい値を超えたものをコンセプトごとにまとめる
-    buckets: dict[int, list[tuple[int, float]]] = {}
-    unmatched_indices: list[int] = []
-    for i in range(n_files):
-        sc = float(best_scores[i])
-        if sc >= min_score:
-            cidx = int(best_idx[i])
-            buckets.setdefault(cidx, []).append((i, sc))
-        else:
-            unmatched_indices.append(i)
-
+    context = build_context(everything)
+    targets = np.array(
+        [i for i, p in enumerate(everything) if p.is_target and not (only_unsorted and p.status == "sorted")],
+        dtype=np.int64)
+    photos = [everything[i] for i in targets]
+    here = context.take(targets)
+    left = np.ones(len(photos), dtype=bool)
+    scores = np.zeros(len(photos))
     categories: list[dict] = []
-    for cidx, entries in buckets.items():
-        spec = specs[cidx]
-        # 枚数が min_category_count 未満のテーマは自動フォルダ化せず未分類側へ戻す
-        # （ただしユーザーが明示追加したカスタムカテゴリは 1 件から表示する）
-        effective_min = 1 if spec.source == "custom" else min_category_count
-        if len(entries) < effective_min:
-            unmatched_indices.extend(idx for idx, _ in entries)
-            continue
 
-        entries.sort(key=lambda pair: pair[1], reverse=True)
-        file_ids = [raw_rows[idx][0] for idx, _ in entries]
-        scores = [score for _, score in entries]
-        preview_items = [
-            {
-                "id": raw_rows[idx][0],
-                "filename": raw_rows[idx][2],
-                "path": raw_rows[idx][1],
-                "score": round(score, 3),
-            }
-            for idx, score in entries[:max_preview_items]
-        ]
-        categories.append(
-            {
-                "id": f"concept:{spec.name}",
-                "name": spec.name,
-                "source": spec.source,
-                "count": len(file_ids),
-                "avg_score": round(float(np.mean(scores)), 3),
-                "min_score": round(float(np.min(scores)), 3),
-                "max_score": round(float(np.max(scores)), 3),
-                "file_ids": file_ids,
-                "items": preview_items,
-            }
-        )
+    def add(rows: Sequence[int], values: Sequence[float], **about) -> None:
+        """rows の写真を 1 つの候補にする。もうほかの候補には入れない。"""
+        left[list(rows)] = False
+        categories.append({
+            "clues": "", "folder": None, **about,
+            "count": len(rows),
+            "avg_score": round(float(np.mean(values)), 3),
+            "min_score": round(float(min(values)), 3),
+            "max_score": round(float(max(values)), 3),
+            "file_ids": [photos[i].id for i in rows],
+            "items": [_preview(photos[i], value) for i, value in zip(rows, values)][:max_preview_items],
+        })
 
-    categories.sort(key=lambda c: c["count"], reverse=True)
+    if photos:
+        vectors = np.vstack([np.frombuffer(p.vector, dtype=np.float32) for p in everything])
+        folder_of = [None if p.is_target else _marked_folder(p.path) for p in everything]
+        folders = {folder.casefold(): folder for folder in folder_of if folder}
 
-    # 辞書に当てはまらなかった写真から未知の視覚クラスターを発掘
-    if include_unknown_clusters and unmatched_indices:
-        clusters, unmatched_indices = _discover_unknown_clusters(
-            matrix, unmatched_indices, min_cluster_size=max(5, min_category_count)
-        )
-        first = last_folder_number(db, "未命名グループ") + 1
-        for rank, cl in enumerate(clusters, start=first):
-            c_indices = cl["indices"]
-            c_scores = cl["scores"]
-            file_ids = [raw_rows[idx][0] for idx in c_indices]
-            preview_items = [
-                {
-                    "id": raw_rows[idx][0],
-                    "filename": raw_rows[idx][2],
-                    "path": raw_rows[idx][1],
-                    "score": round(sc, 3),
-                }
-                for idx, sc in zip(c_indices[:max_preview_items], c_scores[:max_preview_items])
-            ]
-            categories.append(
-                {
-                    # 中心にいちばん近い写真の番号を使う。順番の番号だと、移したあとに別の組が
-                    # 同じ番号になり、画面で付けた名前まで受け継いでしまう
-                    "id": f"cluster:{file_ids[0]}",
-                    "name": f"未命名グループ_{rank:02d}",
-                    "source": "cluster",
-                    "count": len(file_ids),
-                    "avg_score": cl["mean_similarity"],
-                    "min_score": round(float(min(c_scores)), 3),
-                    "max_score": round(float(max(c_scores)), 3),
-                    "file_ids": file_ids,
-                    "items": preview_items,
-                }
-            )
+        # 1. 名前を付けた場所
+        by_name = {strip_folder_mark(os.path.basename(folder)): folder for folder in folders.values()}
+        spots: dict[str, np.ndarray] = {}
+        for place in db.list_named_places():
+            inside = at_place(here, (place["lat"], place["lon"]))
+            spots[place["name"]] = spots.get(place["name"], False) | inside
+        for name, inside in spots.items():
+            rows = np.flatnonzero(inside & left)
+            if rows.size:
+                guessed = int(here.borrowed[rows].sum())
+                add(rows, [1.0] * len(rows), id=f"place:{name}", name=name, source="place", folder=by_name.get(name),
+                    clues=f"うち {guessed:,} 枚は、前後に撮った写真の場所から推定" if guessed else "")
 
-    unclassified_ids = [raw_rows[idx][0] for idx in unmatched_indices]
-    unclassified_items = [
-        {
-            "id": raw_rows[idx][0],
-            "filename": raw_rows[idx][2],
-            "path": raw_rows[idx][1],
-            "score": round(float(best_scores[idx]), 3),
-        }
-        for idx in unmatched_indices[:max_preview_items]
-    ]
+        # 2. 自分で足したカテゴリー、4. 標準のテーマ
+        near = _theme_scores(engine or _engine, specs, vectors[targets], photos)
+        best = near.argmax(axis=1)
+        scores = near[np.arange(len(photos)), best]
+        custom = np.array([spec.source == "custom" for spec in specs])
 
+        def add_themes(wanted: np.ndarray) -> None:
+            found = []
+            for number, spec in enumerate(specs):
+                rows = np.flatnonzero(left & wanted & (best == number) & (scores >= min_score))
+                # 自分で足したカテゴリーは、1 枚だけでも出す
+                if rows.size and rows.size >= (1 if spec.source == "custom" else min_category_count):
+                    found.append((rows[np.argsort(-scores[rows], kind="stable")], spec))
+            for rows, spec in sorted(found, key=lambda item: -len(item[0])):
+                add(rows, [float(scores[i]) for i in rows], id=f"concept:{spec.name}", name=spec.name,
+                    source=spec.source)
+
+        add_themes(custom[best])
+
+        # 3. もう分けたフォルダに似た写真
+        if learn_folders:
+            sizes = Counter(folder.casefold() for folder in folder_of if folder)
+            usable = sorted(key for key, size in sizes.items() if size >= MIN_FOLDER_SAMPLES)
+            if len(usable) >= 2:
+                number_of = {key: number for number, key in enumerate(usable)}
+                label = np.array([number_of.get(folder.casefold(), -1) if folder else -1 for folder in folder_of])
+                guess, chance = _learned.get(vectors, context, label, len(usable), targets)
+                found = []
+                for number, key in enumerate(usable):
+                    rows = np.flatnonzero(left & (guess == number) & (chance >= min_confidence))
+                    if rows.size:
+                        found.append((rows[np.argsort(-chance[rows], kind="stable")], folders[key], sizes[key]))
+                for rows, folder, size in sorted(found, key=lambda item: -len(item[0])):
+                    add(rows, [float(chance[i]) for i in rows], id=f"folder:{folder}", source="folder", folder=folder,
+                        name=strip_folder_mark(os.path.basename(folder)), clues=f"見本 {size:,} 枚")
+
+        add_themes(~custom[best])
+
+        # 5. 残りの写真のまとまり
+        if include_unknown_clusters:
+            rest = np.flatnonzero(left)
+            groups = group_photos(
+                vectors[targets[rest]], here.take(rest) if use_context else None,
+                photos_per_group=photos_per_group, min_similarity=_group_similarity(photos_per_group),
+                min_count=max(2, min_category_count))
+            book = NameBook(everything)
+            number = last_folder_number(db, "未命名グループ") if groups else 0
+            for group in groups:
+                rows = [int(rest[i]) for i, _score in group]
+                name, clues = describe_group(photos, here, rows, db.get_setting("root_path"))
+                if not name:
+                    number += 1
+                    clues = " ・ ".join(text for text in (_theme_clue(best[rows], specs), clues) if text)
+                # 中心にいちばん近い写真の番号を使う。順番の番号だと、移したあとに別の組が
+                # 同じ番号になり、画面で付けた名前まで受け継いでしまう
+                add(rows, [score for _i, score in group], id=f"cluster:{photos[rows[0]].id}", source="cluster",
+                    name=book.unique(name) if name else f"未命名グループ_{number:02d}", clues=clues)
+
+    rest = np.flatnonzero(left)
     return {
-        "embedding_stats": embed_stats,
-        "analyzed_count": n_files,
+        "embedding_stats": db.get_embedding_stats(MODEL_ID, include_videos=include_videos),
+        "analyzed_count": len(photos),
         "categories": categories,
-        "unclassified_count": len(unclassified_ids),
-        "unclassified_ids": unclassified_ids,
-        "unclassified_items": unclassified_items,
+        "unclassified_count": len(rest),
+        "unclassified_ids": [photos[i].id for i in rest],
+        "unclassified_items": [_preview(photos[i], float(scores[i])) for i in rest[:max_preview_items]],
         "available_concepts": [{"name": s.name, "source": s.source} for s in specs],
         "destination_default": default_destination(db),
         "ai_folder_prefix": config.AI_FOLDER_PREFIX,
     }
+
+
+def _preview(photo: SortingPhoto, score: float) -> dict:
+    return {"id": photo.id, "filename": photo.filename, "path": photo.path, "score": round(score, 3)}

@@ -1,13 +1,20 @@
 import { Spinner } from '../../components/Spinner'
 import { isTauri } from '../../utils/env'
 import { cleanFolderPath, pickFolderDialog } from '../../utils/folderDialog'
+import { DETAIL_CHOICES, STRICTNESS_CHOICES, type Strictness } from './choices'
 import type { AiOrganizeVM } from './useAiOrganize'
 
 export function DiscoverStep({ vm }: { vm: AiOrganizeVM }) {
   const {
     status,
-    minScore,
-    setMinScore,
+    strictness,
+    setStrictness,
+    photosPerGroup,
+    setPhotosPerGroup,
+    learnFolders,
+    setLearnFolders,
+    useContext,
+    setUseContext,
     minCategoryCount,
     setMinCategoryCount,
     includeClusters,
@@ -59,20 +66,39 @@ export function DiscoverStep({ vm }: { vm: AiOrganizeVM }) {
               </div>
             </div>
 
-            <div className="ctrl-grid cols-2">
-              <label className="ctrl-field" title="高いほど確実な写真だけ分類、低いほど広く拾います">
-                <span className="ctrl-field-label">分類の厳しさ（信頼度しきい値）</span>
-                <div className="ctrl-range-row">
-                  <input
-                    type="range"
-                    min={0.16}
-                    max={0.34}
-                    step={0.01}
-                    value={minScore}
-                    onChange={(e) => setMinScore(Number(e.target.value))}
-                  />
-                  <span className="ctrl-range-val">{minScore.toFixed(2)}</span>
-                </div>
+            <div className="ctrl-grid cols-3">
+              <label
+                className="ctrl-field"
+                title="「確実なものだけ」にすると候補の枚数は減りますが、まちがいも減ります"
+              >
+                <span className="ctrl-field-label">分類の厳しさ</span>
+                <select
+                  className="input"
+                  value={strictness}
+                  onChange={(e) => setStrictness(e.target.value as Strictness)}
+                >
+                  {STRICTNESS_CHOICES.map((choice) => (
+                    <option key={choice.value} value={choice.value}>
+                      {choice.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="ctrl-field" title="「新しいまとまり」を、どれくらい細かく分けるかを決めます">
+                <span className="ctrl-field-label">まとまりの細かさ</span>
+                <select
+                  className="input"
+                  value={photosPerGroup}
+                  disabled={!includeClusters}
+                  onChange={(e) => setPhotosPerGroup(Number(e.target.value))}
+                >
+                  {DETAIL_CHOICES.map((choice) => (
+                    <option key={choice.value} value={choice.value}>
+                      {choice.label}
+                    </option>
+                  ))}
+                </select>
               </label>
 
               <label className="ctrl-field" title="この枚数以上あるテーマだけを自動でフォルダ候補にします">
@@ -93,13 +119,37 @@ export function DiscoverStep({ vm }: { vm: AiOrganizeVM }) {
             </div>
 
             <div className="ctrl-toggles" role="group" aria-label="抽出オプション">
+              <label
+                className={`ctrl-toggle-chip ${learnFolders ? 'active' : ''}`}
+                title="もう分けたフォルダ（_MY_ と _AI_）の写真を見本にして、似た写真をそのフォルダの候補にします"
+              >
+                <input
+                  type="checkbox"
+                  checked={learnFolders}
+                  onChange={(e) => setLearnFolders(e.target.checked)}
+                />
+                <span>分けたフォルダを見本にする</span>
+              </label>
+
+              <label
+                className={`ctrl-toggle-chip ${useContext ? 'active' : ''}`}
+                title="同じ日・同じ場所で撮った写真を、同じまとまりに入りやすくします。位置は外へ送りません"
+              >
+                <input
+                  type="checkbox"
+                  checked={useContext}
+                  onChange={(e) => setUseContext(e.target.checked)}
+                />
+                <span>日時と場所でまとめる</span>
+              </label>
+
               <label className={`ctrl-toggle-chip ${includeClusters ? 'active' : ''}`}>
                 <input
                   type="checkbox"
                   checked={includeClusters}
                   onChange={(e) => setIncludeClusters(e.target.checked)}
                 />
-                <span>未知のまとまりも発掘</span>
+                <span>新しいまとまりも探す</span>
               </label>
 
               <label className={`ctrl-toggle-chip ${onlyUnsorted ? 'active' : ''}`}>
@@ -162,7 +212,7 @@ export function DiscoverStep({ vm }: { vm: AiOrganizeVM }) {
                 <h3 className="ctrl-section-title">出力先フォルダと一括移動</h3>
               </div>
               <span className="ctrl-dest-hint">
-                チェックした分だけ「{aiPrefix}カテゴリー名」フォルダへ移動（次の自動分類では動かしません）
+                チェックした分だけ移します。新しいフォルダは「{aiPrefix}名前」で、下の場所に作ります
               </span>
             </div>
 

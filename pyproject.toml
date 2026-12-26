@@ -43,6 +43,9 @@ packages = [
     "src.services.scan_analyze_service",
 ]
 
+[tool.setuptools.package-data]
+src = ["data/*.npz"]
+
 [tool.ruff]
 line-length = 120
 target-version = "py310"

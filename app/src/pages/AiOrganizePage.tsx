@@ -5,6 +5,7 @@ import { useAiOrganize } from './ai-organize/useAiOrganize'
 import { EmbedStep } from './ai-organize/EmbedStep'
 import { DiscoverStep } from './ai-organize/DiscoverStep'
 import { CategoryGridStep } from './ai-organize/CategoryGridStep'
+import { PlacesStep } from './ai-organize/PlacesStep'
 import { TimeGroupsTab } from './ai-organize/TimeGroupsTab'
 
 export function AiOrganizePage() {
@@ -26,7 +27,7 @@ export function AiOrganizePage() {
         <div>
           <h2>AI 自動分類</h2>
           <p className="page-subtitle">
-            AI が写真の内容を見て、ゴルフ・食事・旅行などのフォルダ候補を作ります。
+            AI が写真の内容と、撮った日・場所を見て、フォルダの候補を作ります。
           </p>
         </div>
         <div className="row">
@@ -79,6 +80,9 @@ export function AiOrganizePage() {
 
           {/* Step 2: 自動発見パラメーター & 出力先 & 一括適用バー */}
           <DiscoverStep vm={vm} />
+
+          {/* よく行く場所に名前を付ける */}
+          <PlacesStep vm={vm} />
 
           {/* Step 3: 発見されたカテゴリーフォルダ候補グリッド */}
           <CategoryGridStep vm={vm} />

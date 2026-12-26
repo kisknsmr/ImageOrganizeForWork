@@ -87,6 +87,9 @@ EXPECTED_ROUTES = [
     ('POST', '/api/ai/embed/reset'),
     ('GET', '/api/ai/categories/discover'),
     ('POST', '/api/ai/categories/regroup'),
+    ('GET', '/api/ai/places'),
+    ('POST', '/api/ai/places'),
+    ('DELETE', '/api/ai/places/{place_id}'),
     ('GET', '/api/ai/concepts'),
     ('POST', '/api/ai/concepts'),
     ('DELETE', '/api/ai/concepts/{name}'),
@@ -162,7 +165,7 @@ class TestApiRoutes(unittest.TestCase):
         )
 
     def test_route_table_unchanged(self):
-        self.assertEqual(len(EXPECTED_ROUTES), 93)
+        self.assertEqual(len(EXPECTED_ROUTES), 96)
         actual = {(method, route.path) for route in _api_routes() for method in route.methods}
         self.assertEqual(actual, set(EXPECTED_ROUTES))
 

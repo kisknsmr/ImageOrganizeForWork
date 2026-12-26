@@ -2,6 +2,8 @@ import type {
   AiCapabilities,
   AiCategoryApplyResult,
   AiDiscoverResponse,
+  AiMovePlan,
+  AiPlacesResponse,
   AiRegroupResponse,
   AiMoveBatch,
   AiReviewCancelResult,
@@ -226,6 +228,10 @@ export const api = {
     onlyUnsorted?: boolean
     includeVideos?: boolean
     maxPreviewItems?: number
+    photosPerGroup?: number
+    learnFolders?: boolean
+    useContext?: boolean
+    minConfidence?: number
   } = {}) => {
     const p = new URLSearchParams()
     if (opts.minScore != null) p.set('min_score', String(opts.minScore))
@@ -235,8 +241,22 @@ export const api = {
     if (opts.onlyUnsorted != null) p.set('only_unsorted', opts.onlyUnsorted ? 'true' : 'false')
     if (opts.includeVideos != null) p.set('include_videos', opts.includeVideos ? 'true' : 'false')
     if (opts.maxPreviewItems != null) p.set('max_preview_items', String(opts.maxPreviewItems))
+    if (opts.photosPerGroup != null) p.set('photos_per_group', String(opts.photosPerGroup))
+    if (opts.learnFolders != null) p.set('learn_folders', opts.learnFolders ? 'true' : 'false')
+    if (opts.useContext != null) p.set('use_context', opts.useContext ? 'true' : 'false')
+    if (opts.minConfidence != null) p.set('min_confidence', String(opts.minConfidence))
     return request<AiDiscoverResponse>(`/api/ai/categories/discover?${p.toString()}`)
   },
+  /** よく行く場所と、名前を付けた場所 */
+  aiPlaces: (includeVideos = false) =>
+    request<AiPlacesResponse>(`/api/ai/places?include_videos=${includeVideos ? 'true' : 'false'}`),
+  aiSavePlace: (place: { id?: number | null; name: string; lat: number; lon: number }) =>
+    request<{ ok: boolean; id: number; name: string }>('/api/ai/places', {
+      method: 'POST',
+      body: JSON.stringify(place),
+    }),
+  aiDeletePlace: (id: number) =>
+    request<{ ok: boolean; removed: boolean }>(`/api/ai/places/${id}`, { method: 'DELETE' }),
   /** 渡した写真だけを、条件を変えてまとめ直す（写真も記録も変えない） */
   aiRegroup: (
     fileIds: number[],
@@ -262,7 +282,7 @@ export const api = {
     }),
   aiApplyCategories: (
     destinationRoot: string,
-    categories: Array<{ name: string; file_ids: number[] }>,
+    categories: AiMovePlan[],
   ) =>
     request<AiCategoryApplyResult>('/api/ai/categories/apply', {
       method: 'POST',
@@ -270,7 +290,7 @@ export const api = {
     }),
   aiApplyCategoriesStart: (
     destinationRoot: string,
-    categories: Array<{ name: string; file_ids: number[] }>,
+    categories: AiMovePlan[],
   ) =>
     request<{ started: boolean; total: number; job: ScanJob }>('/api/ai/categories/apply/start', {
       method: 'POST',

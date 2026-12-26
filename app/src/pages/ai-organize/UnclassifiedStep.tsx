@@ -4,14 +4,8 @@ import { Spinner } from '../../components/Spinner'
 import { toFlags, useRangeSelect } from '../../hooks/useRangeSelect'
 import { useViewMode } from '../../hooks/useViewMode'
 import { CategoryCard } from './CategoryCard'
+import { DETAIL_CHOICES } from './choices'
 import type { AiOrganizeVM } from './useAiOrganize'
-
-/** 1 組に入る枚数のめやす。小さいほど細かく分かれる */
-const DETAIL_CHOICES = [
-  { value: 60, label: 'ざっくり（大きなまとまり）' },
-  { value: 30, label: 'ふつう' },
-  { value: 12, label: '細かく（小さなまとまり）' },
-]
 
 /** どこにも入らなかった写真。この写真だけを、条件を変えて何度でもまとめ直せる */
 export function UnclassifiedStep({ vm }: { vm: AiOrganizeVM }) {

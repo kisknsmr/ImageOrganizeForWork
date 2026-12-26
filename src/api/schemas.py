@@ -109,11 +109,21 @@ class CustomConceptRequest(BaseModel):
 class AiCategoryApplyItem(BaseModel):
     name: str = Field(..., min_length=1)
     file_ids: list[int] = Field(..., min_length=1)
+    #: もうあるフォルダへ入れるとき、その場所。省くと、名前のフォルダを新しく作る
+    folder: Optional[str] = None
 
 
 class AiCategoryApplyRequest(BaseModel):
     destination_root: str = Field(..., min_length=1)
     categories: list[AiCategoryApplyItem] = Field(..., min_length=1)
+
+
+class NamedPlaceRequest(BaseModel):
+    name: str
+    lat: float = Field(..., ge=-90, le=90)
+    lon: float = Field(..., ge=-180, le=180)
+    #: もう名前がある場所を付け直すとき、その番号
+    id: Optional[int] = None
 
 
 class AiRegroupRequest(BaseModel):
