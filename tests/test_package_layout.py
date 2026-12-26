@@ -32,7 +32,7 @@ PUBLIC_NAMES = {
         "default_people_destination", "export_people_folders", "run_face_scan_job",
         "runtime_capabilities", "undo_people_export_batch",
     ],
-    "src.services.scan_analyze_service": ["count_disk_files", "run_scan", "run_analyze"],
+    "src.services.scan_analyze_service": ["compare_with_disk", "run_scan", "run_analyze"],
     "src.api_server": ["app", "JobManager", "main"],
 }
 

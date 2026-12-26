@@ -56,7 +56,7 @@ export function CategoryCard({ vm, cat, mode, onPick }: CategoryCardProps) {
       </div>
 
       <div className="ai-cat-name-row">
-        <span className="ai-prefix-pill" title="AI 分類フォルダ識別記号（次回走査で自動除外）">
+        <span className="ai-prefix-pill" title="AI が分類したフォルダの印（次の自動分類では動かしません）">
           {aiPrefix}
         </span>
         <input

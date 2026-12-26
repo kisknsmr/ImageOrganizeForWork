@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../api/client'
 import { isTauri } from '../utils/env'
 import { cleanFolderPath, pickFolderDialog } from '../utils/folderDialog'
@@ -9,15 +9,21 @@ import { useIncrementalScan } from './useIncrementalScan'
 import { getJobActiveLabel } from './useJobStatus'
 import { getApiErrorMessage, useToast } from './useToast'
 
+const PAGES_WITH_OWN_FOLDER = new Set(['/import', '/preprocess'])
+
 /**
  * 全画面共通のトップバー。
  * 左: ブランド / 中央: 現在の対象フォルダ（コンテキストバー） / 右: 処理中のジョブ状態
  * どの機能画面にいても「今どのフォルダを対象にしているか」が常に分かり、
  * その場でフォルダ変更・差分取込・エクスプローラー表示ができる。
  * リセットは誤操作を避けるため、ホームと設定画面にだけ置いている。
+ * フォルダを選ぶ欄が 2 つ並ばないように、次のページでは対象フォルダを出さない。
+ * - ホーム: ページの中に、対象フォルダを選ぶ欄がある
+ * - 種類別に分ける: 対象フォルダを使わない単独の道具
  */
 export function Topbar() {
   const navigate = useNavigate()
+  const showsTarget = !PAGES_WITH_OWN_FOLDER.has(useLocation().pathname)
   const toast = useToast()
   const queryClient = useQueryClient()
   const incrementalScan = useIncrementalScan(false)
@@ -93,7 +99,7 @@ export function Topbar() {
         </span>
       </Link>
 
-      <div
+      {showsTarget && <div
         className={`workspace-bar ${!rootPath ? 'unset' : ''}`}
         role="region"
         aria-label="現在の対象フォルダ"
@@ -119,9 +125,9 @@ export function Topbar() {
               to="/settings"
               className="wb-btn"
               style={{ textDecoration: 'none', color: 'var(--amber-hi)' }}
-              title="開発者モード: _AI_ フォルダも取り込みと自動分類の対象です（クリックで設定を開く）"
+              title="開発者モード: 仕分け済みの _AI_ フォルダも、自動分類でやり直します（クリックで設定を開く）"
             >
-              _AI_ も対象
+              _AI_ も自動分類
             </Link>
           )}
           <button
@@ -154,7 +160,7 @@ export function Topbar() {
             <span>開く</span>
           </button>
         </div>
-      </div>
+      </div>}
 
       {/* 普段は何も出さず、取り込みなどの処理中だけ進み具合を出す */}
       {running && (

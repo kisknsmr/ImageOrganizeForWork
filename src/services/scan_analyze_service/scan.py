@@ -12,8 +12,8 @@ from src.services.callbacks import PercentCallback, StatusCallback, StopCallback
 from src.utils import (
     AI_PEOPLE_PREFIX,
     format_eta,
+    is_in_ai_folder,
     is_in_skipped_folder,
-    is_skipped_dirname,
     path_under_root,
 )
 
@@ -25,21 +25,20 @@ logger = logging.getLogger(__name__)
 _MTIME_TOLERANCE_SEC = 2.0
 
 
-def _walk_media(root: str, allowed_exts: set[str], skip_prefix: Optional[str]) -> Iterator[list[str]]:
+def _walk_media(root: str, allowed_exts: set[str], skip_people: bool = True) -> Iterator[list[str]]:
     """
     対象ファイルのパスを、フォルダ 1 つぶんずつ返す。
 
-    ゴミ箱と、名前が skip_prefix で始まる AI 分類フォルダ、自分で作った印（_MY_）のフォルダには降りない
-    （None なら全部見る）。
+    仕分け済み（_AI_・_MY_）のフォルダも見る。見ないのは、ゴミ箱と、同じ写真への近道を置く人物フォルダだけ。
     """
     for current_root, dirs, files in os.walk(root):
         dirs[:] = [
             d for d in dirs
             if d != config.TRASH_FOLDER_NAME
-            and not (skip_prefix and is_skipped_dirname(d, skip_prefix))
+            and not (skip_people and d.startswith(AI_PEOPLE_PREFIX))
         ]
         if config.TRASH_FOLDER_NAME in current_root or (
-            skip_prefix and is_in_skipped_folder(os.path.join(current_root, "_"), skip_prefix)
+            skip_people and is_in_ai_folder(os.path.join(current_root, "_"), AI_PEOPLE_PREFIX)
         ):
             continue
         found = []
@@ -87,8 +86,8 @@ def _find_moved_files(
     names = {name for name, _size in gone}
     known = {_path_key(row[0]) for row in db_rows}
     found: dict[tuple[str, int], list[tuple[str, float]]] = {}
-    # AI 分類フォルダへ移した写真も見つけられるよう、ここではモードに関係なく全部のフォルダを見る
-    for folder_files in _walk_media(root, allowed_exts, None):
+    # 人物フォルダへ移した写真も見つけられるよう、ここでは全部のフォルダを見る
+    for folder_files in _walk_media(root, allowed_exts, skip_people=False):
         for path in folder_files:
             key = _path_key(path)
             name = os.path.basename(key)
@@ -116,6 +115,15 @@ def _find_moved_files(
     return moves
 
 
+def _folder_stats(folder: str) -> dict[str, tuple[int, float]]:
+    """フォルダの中のファイルの {名前: (サイズ, 更新日時)}。1 枚ずつ調べるより、ずっと速い。"""
+    try:
+        with os.scandir(folder) as entries:
+            return {os.path.normcase(e.name): (e.stat().st_size, e.stat().st_mtime) for e in entries if e.is_file()}
+    except OSError:
+        return {}
+
+
 def _find_changed_files(db_rows: list[tuple], disk_by_key: dict[str, str]) -> list[tuple[str, int, float]]:
     """
     登録したあとに中身が変わった写真を (DB のパス, 今のサイズ, 今の更新日時) で返す。
@@ -123,43 +131,83 @@ def _find_changed_files(db_rows: list[tuple], disk_by_key: dict[str, str]) -> li
     解析のときにファイルが見つからなかった写真（外付けドライブが外れていた等）も、
     今は見えているなら含める。含めないと、永久に解析されないままになる。
     """
+    def differs(now: tuple[int, float], size, mtime) -> bool:
+        return now[0] != int(size or 0) or abs(now[1] - float(mtime or 0)) > _MTIME_TOLERANCE_SEC
+
     changed = []
+    folders: dict[str, dict[str, tuple[int, float]]] = {}
     for path, size, mtime, status in db_rows:
-        if _path_key(path) not in disk_by_key:
+        key = _path_key(path)
+        if key not in disk_by_key:
             continue
+        folder, name = os.path.split(key)
+        if folder not in folders:
+            folders[folder] = _folder_stats(folder)
+        listed = folders[folder].get(name)
+        if status != "missing" and listed and not differs(listed, size, mtime):
+            continue
+        # 一覧の値は古いことがある（近道のある写真など）ので、違って見えたものだけ本体を調べ直す
         try:
             st = os.stat(path)
         except OSError:
             continue
-        if (
-            status == "missing"
-            or st.st_size != int(size or 0)
-            or abs(st.st_mtime - float(mtime or 0)) > _MTIME_TOLERANCE_SEC
-        ):
+        if status == "missing" or differs((st.st_size, st.st_mtime), size, mtime):
             changed.append((path, st.st_size, st.st_mtime))
     return changed
 
 
-def _records_to_remove(db: DatabaseManager, root: str, disk_by_key: dict[str, str], skip_prefix: str) -> list[str]:
+def _new_photos(db_rows: list[tuple], disk_by_key: dict[str, str], link_keys: set[str]) -> list[str]:
+    """
+    まだ記録が無い写真のパスを返す。近道（リンク）は元の写真と同じものなので含めない。
+
+    フォルダの名前を手で変えると近道の場所が記録と合わなくなるため、中身が登録済みの写真と
+    同じ実体かどうかも確かめる。
+    """
+    new_keys = disk_by_key.keys() - {_path_key(row[0]) for row in db_rows} - link_keys
+    if not db_rows:
+        return [disk_by_key[k] for k in new_keys]
+    by_size: dict[int, list[str]] = {}
+    for path, size, _mtime, _status in db_rows:
+        by_size.setdefault(int(size or 0), []).append(path)
+
+    def is_link_to_known(path: str) -> bool:
+        try:
+            st = os.stat(path)
+            return st.st_nlink > 1 and any(
+                os.path.exists(known) and os.path.samefile(path, known) for known in by_size.get(st.st_size, ()))
+        except OSError:
+            return False
+
+    return [disk_by_key[k] for k in new_keys if not is_link_to_known(disk_by_key[k])]
+
+
+def _count_photos(db_rows: list[tuple], disk_by_key: dict[str, str], new_files: list[str]) -> int:
+    """フォルダにある写真の数。まだ記録が無い近道は、元の写真と同じものなので数えない。"""
+    return len(disk_by_key.keys() & {_path_key(row[0]) for row in db_rows}) + len(new_files)
+
+
+def _missing_photos(db_rows: list[tuple], root: str, disk_by_key: dict[str, str]) -> list[str]:
+    """記録はあるのに、その場所に実物が無い写真のパスを返す。"""
+    return [
+        path for path, _size, _mtime, _status in db_rows
+        if _path_key(path) not in disk_by_key and path_under_root(path, root) and not os.path.exists(path)
+    ]
+
+
+def _records_to_remove(db: DatabaseManager, root: str, disk_by_key: dict[str, str]) -> list[str]:
     """
     ディスクから消えた写真の記録（パス）を返す。
 
-    走査しなかったフォルダ（AI 分類済み・自分で作った印つき）の写真は「見つからなかった」だけで、消えたわけではない。
-    ここで消すと AI 解析・顔・撮影日時の記録まで失われるので、フォルダごと無くなったときだけ対象にする
-    （フォルダが残っていて写真だけ消えた場合は、走査の前の実在確認で整理済み）。
+    仕分け済み（_AI_・_MY_・人物）のフォルダでは、今回数えなかっただけの写真（動画や人物フォルダの中身）を
+    消えたと見なさないよう、実物が無いことを確かめる。消すと AI 解析・顔・撮影日時の記録まで失われる。
     """
-    folder_exists: dict[str, bool] = {}
     gone = []
     for raw_path in db.get_all_files():
         path = os.path.normpath(raw_path)
         if os.path.normcase(path) in disk_by_key or not path_under_root(path, root):
             continue
-        if is_in_skipped_folder(path, skip_prefix):
-            folder = os.path.dirname(path)
-            if folder not in folder_exists:
-                folder_exists[folder] = os.path.isdir(folder)
-            if folder_exists[folder]:
-                continue
+        if is_in_skipped_folder(path) and os.path.exists(path):
+            continue
         gone.append(raw_path)
     return gone
 
@@ -171,14 +219,19 @@ def run_scan(
     percent_cb: Optional[PercentCallback] = None,
     should_stop: Optional[StopCallback] = None,
     include_videos: bool = False,
+    auto: bool = False,
 ) -> dict:
-    """ファイル走査を実行して DB に新規ファイルを登録する（既定は画像のみ・動画除外で高速化）。"""
+    """
+    ファイル走査を実行して DB に新規ファイルを登録する（既定は画像のみ・動画除外で高速化）。
+
+    auto はアプリを開いたときの自動の取り込み。追加と、移された写真の場所の直しだけをする。
+    写真を一時的に外へ出しただけのことがあるので、見つからない写真の記録は消さずに数だけ返す。
+    """
     root = os.path.normpath(root_path)
     emit_status = status_cb or (lambda _msg: None)
     emit_percent = percent_cb or (lambda _n: None)
     stopper = should_stop or (lambda: False)
     allowed_exts = config.ALL_EXTENSIONS if include_videos else config.IMAGE_EXTENSIONS
-    skip_prefix = db.ai_exclusion_prefix()
 
     emit_status(f"フォルダ走査中: {root}")
     disk_files: set[str] = set()
@@ -186,7 +239,7 @@ def run_scan(
     # 探索フェーズは総数が未知でパーセントを出せないため、
     # 発見件数を時間ベース（約0.4秒毎）で通知して「動いている」ことを見せる。
     last_walk_emit = time.time()
-    for folder_files in _walk_media(root, allowed_exts, skip_prefix):
+    for folder_files in _walk_media(root, allowed_exts):
         if stopper():
             return {"stopped": True, "registered": 0}
         disk_files.update(folder_files)
@@ -208,49 +261,53 @@ def run_scan(
     relinked = db.relink_moved_files(
         _find_moved_files(db.get_scan_snapshot(), root, disk_by_key, allowed_exts, link_keys))
 
-    try:
-        emit_status("DB登録パスの実在確認中...")
-        n_pruned = db.prune_missing_file_paths(include_trash=True)
-        if n_pruned:
-            emit_status(f"実在しないパス {n_pruned} 件をDBから削除しました。")
-    except Exception as exc:
-        logger.error("run_scan prune_missing_file_paths failed: %s", exc, exc_info=True)
+    if not auto:
+        try:
+            emit_status("DB登録パスの実在確認中...")
+            n_pruned = db.prune_missing_file_paths(include_trash=True)
+            if n_pruned:
+                emit_status(f"実在しないパス {n_pruned} 件をDBから削除しました。")
+        except Exception as exc:
+            logger.error("run_scan prune_missing_file_paths failed: %s", exc, exc_info=True)
 
     db_rows = db.get_scan_snapshot()
-    db_keys = {_path_key(row[0]) for row in db_rows}
-    # リンク（近道）は元の写真と同じものなので、新しい写真として登録しない
-    new_keys = disk_by_key.keys() - db_keys - link_keys
-    new_files = [disk_by_key[k] for k in new_keys]
+    new_files = _new_photos(db_rows, disk_by_key, link_keys)
 
     emit_status("変更された写真を確認中...")
     changed = db.refresh_changed_files(_find_changed_files(db_rows, disk_by_key))
 
-    missing_files = _records_to_remove(db, root, disk_by_key, skip_prefix)
-    removed = len(missing_files)
-    if missing_files:
-        emit_status(f"削除同期: {removed:,} 件の古い情報を削除中...")
-        db.remove_files(set(missing_files))
+    removed = missing = 0
+    if auto:
+        missing = len(_missing_photos(db_rows, root, disk_by_key))
+    else:
+        missing_files = _records_to_remove(db, root, disk_by_key)
+        removed = len(missing_files)
+        if missing_files:
+            emit_status(f"削除同期: {removed:,} 件の古い情報を削除中...")
+            db.remove_files(set(missing_files))
+    on_disk = _count_photos(db_rows, disk_by_key, new_files)
+    summary = {"removed": removed, "changed": changed, "relinked": relinked, "missing": missing,
+               "auto": auto, "total": on_disk}
 
     changed_note = f" · 移動を反映 {relinked:,} 件" if relinked > 0 else ""
     changed_note += f" · 変更あり {changed:,} 件" if changed > 0 else ""
+    changed_note += f" · 見つからない写真 {missing:,} 件（記録は残しています）" if missing > 0 else ""
     total = len(new_files)
     if total == 0:
         if removed > 0 or changed_note:
-            emit_status(f"完了: 新規 0 件 / 削除同期 {removed:,} 件{changed_note}（全 {len(disk_files):,} 件）")
+            emit_status(f"完了: 新規 0 件 / 削除同期 {removed:,} 件{changed_note}（全 {on_disk:,} 件）")
         else:
-            emit_status(f"最新の状態です（新規写真なし · 全 {len(disk_files):,} 件）")
+            emit_status(f"最新の状態です（新規写真なし · 全 {on_disk:,} 件）")
         db.set_setting("root_path", root)
         emit_percent(100)
-        return {"stopped": False, "registered": 0, "removed": removed, "changed": changed, "relinked": relinked,
-                "total": len(disk_files)}
+        return {"stopped": False, "registered": 0, **summary}
 
     emit_status(f"新規 {total:,} 件を取り込み中...")
     started_at = time.time()
     registered = 0
     for idx, path in enumerate(new_files, 1):
         if stopper():
-            return {"stopped": True, "registered": registered, "removed": removed, "changed": changed,
-                    "relinked": relinked, "total": len(disk_files)}
+            return {"stopped": True, "registered": registered, **summary}
         try:
             st = os.stat(path)
             inserted = db.insert_file(path, st.st_size, os.path.getmtime(path))
@@ -269,14 +326,24 @@ def run_scan(
 
     db.set_setting("root_path", root)
     removed_note = f" · 削除同期 {removed:,} 件" if removed > 0 else ""
-    emit_status(f"完了: 新規 {registered:,} 件を追加しました（全 {len(disk_files):,} 件{removed_note}{changed_note}）")
+    emit_status(f"完了: 新規 {registered:,} 件を追加しました（全 {on_disk:,} 件{removed_note}{changed_note}）")
     emit_percent(100)
-    return {"stopped": False, "registered": registered, "removed": removed, "changed": changed,
-            "relinked": relinked, "total": len(disk_files)}
+    return {"stopped": False, "registered": registered, **summary}
 
 
-def count_disk_files(root_path: str, include_videos: bool = False, include_ai_folders: bool = False) -> int:
-    """フォルダ配下の対象拡張子ファイル数をカウントする（DB登録は行わない、事前確認用）。"""
+def compare_with_disk(db: DatabaseManager, root_path: str, include_videos: bool = False) -> dict:
+    """
+    ライブラリの記録と、実際のフォルダを見比べる（記録は変えない）。
+
+    枚数の差だけでは、手で移した写真（1 枚増えて 1 枚減る）に気づけないので、1 枚ずつ突き合わせる。
+    """
+    root = os.path.normpath(root_path)
     allowed_exts = config.ALL_EXTENSIONS if include_videos else config.IMAGE_EXTENSIONS
-    skip_prefix = AI_PEOPLE_PREFIX if include_ai_folders else config.AI_FOLDER_PREFIX
-    return sum(len(files) for files in _walk_media(os.path.normpath(root_path), allowed_exts, skip_prefix))
+    disk_by_key = {os.path.normcase(p): p for files in _walk_media(root, allowed_exts) for p in files}
+    db_rows = [row for row in db.get_scan_snapshot() if path_under_root(row[0], root)]
+    new_files = _new_photos(db_rows, disk_by_key, db._link_dest_keys())
+    return {
+        "disk_count": _count_photos(db_rows, disk_by_key, new_files),
+        "new_on_disk": len(new_files),
+        "missing_on_disk": len(_missing_photos(db_rows, root, disk_by_key)),
+    }

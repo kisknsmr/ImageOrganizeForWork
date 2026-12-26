@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException
 from ...services.preprocess_service import (
     remove_empty_dirs,
     run_preprocess,
+    sorted_parent,
     summarize_empty_dirs,
     summarize_folder,
 )
@@ -64,6 +65,10 @@ def preprocess_start(payload: PreprocessStartRequest) -> dict:
     root_path = _clean_path(payload.root_path)
     if not root_path or not os.path.isdir(root_path):
         raise HTTPException(status_code=400, detail="指定されたフォルダが見つかりません")
+    parent = sorted_parent(root_path)
+    if parent:
+        raise HTTPException(
+            status_code=400, detail=f"ここは振り分け済みのフォルダの中です。1つ上の「{parent}」を選んでください")
     state.start_job("preprocess", _run_preprocessor, root_path, payload.mode == "full")
     return state.jobs.snapshot()
 
@@ -76,14 +81,16 @@ def preprocess_check(root_path: str, mode: Literal["incremental", "full"] = "inc
     スキャン用の /api/scan/check とは対象範囲が異なる（あちらは対応拡張子のみ・
     カテゴリフォルダの中も含む）。実行結果と数が食い違わないよう、
     run_preprocess と同じ collect_targets を使う。
+    振り分け済みの 01/02/03 の中のときは数えずに、選ぶべきフォルダを sorted_parent で返す。
     """
     root = _clean_path(root_path)
     valid = bool(root) and os.path.isdir(root)
-    if not valid:
-        return {"root_path": root, "valid": False, "all_files": 0, "total": 0,
+    parent = sorted_parent(root) if valid else None
+    if not valid or parent:
+        return {"root_path": root, "valid": valid, "sorted_parent": parent, "all_files": 0, "total": 0,
                 "unsorted": 0, "misplaced": 0, "already_sorted": 0,
                 "full": mode == "full", "pictures": 0, "movies": 0, "others": 0}
-    return {"root_path": root, "valid": True, **summarize_folder(root, mode == "full")}
+    return {"root_path": root, "valid": True, "sorted_parent": None, **summarize_folder(root, mode == "full")}
 
 
 @router.get("/api/preprocess/empty-dirs")

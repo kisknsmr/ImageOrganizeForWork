@@ -82,10 +82,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   health: () => request<{ ok: boolean; version: string; stats: LibraryStats }>('/api/health'),
   stats: () => request<LibraryStats>('/api/library/stats'),
-  scanStart: (rootPath: string, includeVideos = false) =>
+  /** auto = アプリを開いたときの自動の取り込み（見つからない写真の記録を消さない） */
+  scanStart: (rootPath: string, includeVideos = false, auto = false) =>
     request<ScanJob>('/api/scan/start', {
       method: 'POST',
-      body: JSON.stringify({ root_path: rootPath, include_videos: includeVideos }),
+      body: JSON.stringify({ root_path: rootPath, include_videos: includeVideos, auto }),
     }),
   scanStatus: () => request<ScanJob>('/api/scan/status'),
   /** 直前のジョブ結果の表示を消す（実行中は 409） */

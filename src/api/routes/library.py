@@ -5,7 +5,7 @@ import os
 
 from fastapi import APIRouter, HTTPException
 
-from ...services.scan_analyze_service import count_disk_files, run_analyze, run_scan
+from ...services.scan_analyze_service import compare_with_disk, run_analyze, run_scan
 from .. import state
 from ..schemas import (
     LibraryClearRequest,
@@ -21,7 +21,7 @@ def _clean_path(raw: str) -> str:
     return os.path.normpath(cleaned) if cleaned else ""
 
 
-def _run_scanner(root_path: str, include_videos: bool = False) -> None:
+def _run_scanner(root_path: str, include_videos: bool = False, auto: bool = False) -> None:
     result = run_scan(
         state.db,
         root_path=root_path,
@@ -29,6 +29,7 @@ def _run_scanner(root_path: str, include_videos: bool = False) -> None:
         percent_cb=state.jobs.set_percent,
         should_stop=state.jobs.should_stop,
         include_videos=include_videos,
+        auto=auto,
     )
     state.jobs.set_result(result)
 
@@ -63,7 +64,7 @@ def scan_start(payload: ScanStartRequest) -> dict:
     # 完了時にしか保存しないと、途中でエラー/中断したときに
     # フォルダを変えたのに Home が前のライブラリを表示し続けてしまう。
     state.db.set_setting("root_path", root_path)
-    state.start_job("scan", _run_scanner, root_path, payload.include_videos)
+    state.start_job("auto_scan" if payload.auto else "scan", _run_scanner, root_path, payload.include_videos, payload.auto)
     return state.jobs.snapshot()
 
 
@@ -77,19 +78,17 @@ def scan_check(root_path: str, include_videos: bool = False) -> dict:
     root = _clean_path(root_path)
     valid = bool(root) and os.path.isdir(root)
     stats = state.db.get_root_scope_stats(root) if valid else {
-        "total": 0, "analyzed": 0, "unprocessed": 0, "scan_scope": 0}
-    disk_count = count_disk_files(
-        root, include_videos=include_videos, include_ai_folders=state.db.includes_ai_folders()) if valid else 0
-    # 走査しない _AI_ フォルダの記録を引かないと、新しい写真があっても「新規なし」に見える
-    new_on_disk = max(0, disk_count - stats["scan_scope"])
+        "total": 0, "analyzed": 0, "unprocessed": 0, "unsorted": 0}
+    disk = compare_with_disk(state.db, root, include_videos=include_videos) if valid else {
+        "disk_count": 0, "new_on_disk": 0, "missing_on_disk": 0}
     return {
         "root_path": root,
         "valid": valid,
-        "disk_count": disk_count,
-        "new_on_disk": new_on_disk,
         "include_videos": include_videos,
+        **disk,
         **stats,
-        "already_up_to_date": stats["total"] > 0 and stats["unprocessed"] == 0 and new_on_disk == 0,
+        "already_up_to_date": (stats["total"] > 0 and stats["unprocessed"] == 0
+                               and disk["new_on_disk"] == 0 and disk["missing_on_disk"] == 0),
     }
 
 

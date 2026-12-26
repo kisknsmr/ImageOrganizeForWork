@@ -15,7 +15,7 @@ const CLEANUP_PATHS = new Set([
 
 /**
  * 1 本に統合した左ナビゲーション。
- * 作業フロー順（起点・前処理 → AI仕分け → 精査・整理）で常時全メニューを表示し、
+ * 作業フロー順（起点 → AI仕分け → 精査・整理 → 単独の道具）で常時全メニューを表示し、
  * 1280×720 の高さでもスクロールなしで全体が見渡せる密度に設計している。
  */
 export function Sidebar() {
@@ -43,8 +43,8 @@ export function Sidebar() {
     <aside className="sidebar" aria-label="メインメニュー">
       <div className="sidebar-scroll">
         <div className="nav-section">
-          <p className="nav-title">起点・前処理</p>
-          <nav className="nav-stack" aria-label="起点と前処理">
+          <p className="nav-title">起点</p>
+          <nav className="nav-stack" aria-label="起点">
             <NavLink
               to="/import"
               className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
@@ -54,16 +54,6 @@ export function Sidebar() {
                 <HomeIcon size={17} />
               </span>
               <span className="nav-link-label">ホーム</span>
-            </NavLink>
-            <NavLink
-              to="/preprocess"
-              className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-              title="フォルダ構成を保ったまま 画像 / 動画 / その他 へ振り分け"
-            >
-              <span className="nav-link-icon" aria-hidden="true">
-                <ImportIcon size={17} />
-              </span>
-              <span className="nav-link-label">種類別に分ける</span>
             </NavLink>
           </nav>
         </div>
@@ -198,6 +188,22 @@ export function Sidebar() {
               {trashed > 0 && (
                 <span className="nav-link-badge danger">{trashed.toLocaleString()}</span>
               )}
+            </NavLink>
+          </nav>
+        </div>
+
+        <div className="nav-section">
+          <p className="nav-title">道具（単独で使う）</p>
+          <nav className="nav-stack" aria-label="単独で使う道具">
+            <NavLink
+              to="/preprocess"
+              className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+              title="単独の道具: 選んだフォルダのファイルを、画像 / 動画 / その他に分ける（対象フォルダとは関係ありません）"
+            >
+              <span className="nav-link-icon" aria-hidden="true">
+                <ImportIcon size={17} />
+              </span>
+              <span className="nav-link-label">種類別に分ける</span>
             </NavLink>
           </nav>
         </div>

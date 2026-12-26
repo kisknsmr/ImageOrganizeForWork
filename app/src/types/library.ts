@@ -32,10 +32,13 @@ export type ScanCheck = {
   root_path: string
   valid: boolean
   disk_count: number
-  new_on_disk?: number
-  /** 登録済みのうち、いまの設定で取り込みの対象になるフォルダにある件数 */
-  scan_scope?: number
+  /** フォルダにあるのに、まだ記録が無い件数 */
+  new_on_disk: number
+  /** 記録はあるのに、その場所に見つからない件数 */
+  missing_on_disk: number
   total: number
+  /** 登録済みのうち、まだ仕分けていない（_AI_・_MY_ フォルダの外にある）件数 */
+  unsorted: number
   analyzed: number
   unprocessed: number
   already_up_to_date: boolean

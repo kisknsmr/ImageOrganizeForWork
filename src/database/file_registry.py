@@ -189,31 +189,28 @@ class FileRegistryMixin(DatabaseBase):
         """
         指定ルート配下（ゴミ箱を除く）の登録件数・解析状況を集計する。
 
-        scan_scope は、そのうち取り込み（フォルダ走査）の対象になる件数。
-        走査しない _AI_・_MY_ フォルダの記録も total には含まれるので、
-        「まだ取り込んでいない写真の数」は scan_scope と比べて求める。
+        unsorted は、そのうちまだ仕分けていない（_AI_・_MY_ フォルダの外にある）件数。
         """
-        prefix = self.ai_exclusion_prefix()
         with self.lock:
             try:
                 rows = self.conn.execute(
                     "SELECT path, analyzed_at FROM files WHERE status != 'trash'").fetchall()
             except sqlite3.Error as e:
                 logger.error(f"Failed to get root scope stats for {root_path}: {e}")
-                return {"total": 0, "analyzed": 0, "unprocessed": 0, "scan_scope": 0}
+                return {"total": 0, "analyzed": 0, "unprocessed": 0, "unsorted": 0}
         total = 0
         unprocessed = 0
-        scan_scope = 0
+        unsorted = 0
         for path, analyzed_at in rows:
             if not path_under_root(path, root_path):
                 continue
             total += 1
             if analyzed_at is None:
                 unprocessed += 1
-            if not is_in_skipped_folder(path, prefix):
-                scan_scope += 1
+            if not is_in_skipped_folder(path):
+                unsorted += 1
         return {"total": total, "analyzed": total - unprocessed, "unprocessed": unprocessed,
-                "scan_scope": scan_scope}
+                "unsorted": unsorted}
 
     def reset_analysis_under_root(self, root_path: str) -> int:
         """指定ルート配下（ゴミ箱を除く）のファイルを未解析状態に戻す。再解析のテスト/やり直し用。"""

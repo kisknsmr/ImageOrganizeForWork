@@ -15,6 +15,7 @@ type FolderPickerProps = {
   countMode?: 'scan' | 'preprocess'
   preprocessMode?: PreprocessMode
   includeVideos?: boolean
+  /** そのまま実行してよいか。確認中は null。振り分けでは、分けるファイルがあるときだけ true */
   onValidChange?: (valid: boolean | null) => void
 }
 
@@ -59,9 +60,12 @@ export function FolderPicker({
   const isUpToDate = enabled && debouncedPath === cleaned && !check.isFetching
   const isValid = isUpToDate ? (check.data?.valid ?? null) : null
 
+  const sortCheck = countMode === 'preprocess' && isValid ? preprocessCheck.data : undefined
+  const canRun = sortCheck ? !sortCheck.sorted_parent && sortCheck.total > 0 : isValid
+
   useEffect(() => {
-    onValidChange?.(isValid)
-  }, [isValid, onValidChange])
+    onValidChange?.(canRun)
+  }, [canRun, onValidChange])
 
   const handlePickFolder = async () => {
     try {
@@ -139,30 +143,60 @@ export function FolderPicker({
           <span style={{ color: 'var(--discard)' }}>
             ✕ フォルダが見つかりません（パスを確認するか「参照...」から選んでください）
           </span>
-        ) : preprocessCheck.data?.valid && countMode === 'preprocess' ? (
+        ) : sortCheck?.sorted_parent ? (
+          <span style={{ color: 'var(--ink)' }}>
+            ここは振り分け済みのフォルダの中です。1 つ上を選んでください:{' '}
+            <button
+              type="button"
+              className="link-button"
+              style={{ textDecoration: 'underline' }}
+              disabled={disabled}
+              onClick={() => onChange(sortCheck.sorted_parent ?? '')}
+            >
+              {sortCheck.sorted_parent} を選ぶ
+            </button>
+          </span>
+        ) : sortCheck && sortCheck.total === 0 ? (
           <>
-            <span style={{ color: 'var(--keep)' }}>✓ 確認済み</span> · 全{' '}
-            <b>{preprocessCheck.data.all_files.toLocaleString()}</b> 件 ／ 振り分け対象{' '}
-            <b>{preprocessCheck.data.total.toLocaleString()}</b> 件（画像{' '}
-            {preprocessCheck.data.pictures.toLocaleString()} ・ 動画{' '}
-            {preprocessCheck.data.movies.toLocaleString()} ・ その他{' '}
-            {preprocessCheck.data.others.toLocaleString()}） ／ 振分済み{' '}
-            {preprocessCheck.data.already_sorted.toLocaleString()} 件
+            <span style={{ color: 'var(--keep)' }}>✓ 確認済み</span> · 新しく分けるファイルはありません
+            {sortCheck.full
+              ? `（${sortCheck.already_sorted.toLocaleString()} 件は、もう正しい場所にあります）`
+              : '（01 / 02 / 03 の中は数えていません）'}
+          </>
+        ) : sortCheck ? (
+          <>
+            <span style={{ color: 'var(--keep)' }}>✓ 確認済み</span> · これから分けるファイル{' '}
+            <b>{sortCheck.total.toLocaleString()}</b> 件（画像 {sortCheck.pictures.toLocaleString()} ・ 動画{' '}
+            {sortCheck.movies.toLocaleString()} ・ その他 {sortCheck.others.toLocaleString()}）
+            {sortCheck.already_sorted > 0 &&
+              ` ／ もう正しい場所にある ${sortCheck.already_sorted.toLocaleString()} 件`}
           </>
         ) : scanCheck.data?.valid && countMode === 'scan' ? (
           <>
-            <span style={{ color: 'var(--keep)' }}>✓ 確認済み</span> · 対象ファイル{' '}
-            <b>{scanCheck.data.disk_count.toLocaleString()}</b> 件
-            {scanCheck.data.total > 0
-              ? `（登録済み ${scanCheck.data.total.toLocaleString()} 件` +
-                (scanCheck.data.total > (scanCheck.data.scan_scope ?? scanCheck.data.total)
-                  ? `、うち対象外（_AI_・_MY_）${(scanCheck.data.total - (scanCheck.data.scan_scope ?? 0)).toLocaleString()} 件`
-                  : '') +
-                ((scanCheck.data.new_on_disk ?? 0) > 0
-                  ? ` / 未取込 +${(scanCheck.data.new_on_disk ?? 0).toLocaleString()} 件`
-                  : '') +
-                ` / 未解析 ${scanCheck.data.unprocessed.toLocaleString()} 件）`
-              : '（新規取り込み対象）'}
+            <span style={{ color: 'var(--keep)' }}>✓ 確認済み</span> ·{' '}
+            {scanCheck.data.total === 0 ? (
+              <>
+                写真 <b>{scanCheck.data.disk_count.toLocaleString()}</b> 件（まだ取り込んでいません）
+              </>
+            ) : (
+              <>
+                ライブラリ <b>{scanCheck.data.total.toLocaleString()}</b> 件（まだ仕分けていない{' '}
+                {scanCheck.data.unsorted.toLocaleString()} ・ 仕分け済み{' '}
+                {(scanCheck.data.total - scanCheck.data.unsorted).toLocaleString()}）
+                {scanCheck.data.unprocessed > 0 &&
+                  ` ／ 重複・ブレの解析がまだ ${scanCheck.data.unprocessed.toLocaleString()} 件`}
+              </>
+            )}
+            {scanCheck.data.total > 0 && scanCheck.data.new_on_disk + scanCheck.data.missing_on_disk > 0 && (
+              <span style={{ display: 'block', color: 'var(--amber-hi)' }}>
+                フォルダと違うところがあります:
+                {scanCheck.data.new_on_disk > 0 &&
+                  ` まだ取り込んでいない写真 ${scanCheck.data.new_on_disk.toLocaleString()} 件`}
+                {scanCheck.data.missing_on_disk > 0 &&
+                  ` 元の場所に無い写真 ${scanCheck.data.missing_on_disk.toLocaleString()} 件`}
+                。「新規写真を取り込む（差分）」で合わせます。
+              </span>
+            )}
           </>
         ) : null}
       </p>

@@ -41,6 +41,22 @@ def _category_for(filename: str) -> str:
     return OTHERS_DIR
 
 
+def sorted_parent(path: str) -> Optional[str]:
+    """
+    振り分け済みの 01/02/03（またはその中）なら、代わりに選ぶべき 1 つ上のフォルダを返す。
+
+    中を選んで振り分けると、01 Pictures/01 Pictures ができて写真が一段深く移ってしまう。
+    """
+    names = {name.casefold() for name in CATEGORY_DIRS}
+    found = None
+    current = os.path.normpath(path)
+    while os.path.dirname(current) != current:
+        if os.path.basename(current).casefold() in names:
+            found = os.path.dirname(current)
+        current = os.path.dirname(current)
+    return found
+
+
 #: 振り分け対象 1 件。(絶対パス, 移動先での相対ディレクトリ, 見直しによる移動か)
 Target = tuple[str, str, bool]
 

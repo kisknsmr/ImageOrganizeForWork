@@ -2,7 +2,8 @@
 自分で作ったフォルダの印（_MY_）のテスト。
 
 守るべき性質:
-  - _MY_ で始まるフォルダの写真は、取り込み・AI 自動分類・日時まとめ・関連写真の引き寄せの対象にしない
+  - _MY_ で始まるフォルダの写真は、AI 自動分類・日時まとめ・関連写真の引き寄せの対象にしない
+  - ただし取り込みはする。ライブラリに無いと、重複・ピンボケ・人物などの整理から漏れるため
   - 開発者モード（_AI_ も対象）を ON にしても、対象外のまま。人が決めた分類を AI が崩さないため
   - 対象外でも、写真の記録（AI・顔・撮影日時）は消えない
 """
@@ -12,7 +13,7 @@ import unittest
 from src.services import organize_service, preprocess_service
 from src.services.ai_review_service import list_sorted_folders
 from src.services.cross_event_service import build_cross_events, list_cross_folders
-from src.services.scan_analyze_service import count_disk_files, run_scan
+from src.services.scan_analyze_service import compare_with_disk, run_scan
 from src.utils import is_in_skipped_folder, is_skipped_dirname
 from tests.test_ai_folder_mode import MODEL, _LibraryCase
 
@@ -44,15 +45,18 @@ class TestMyFoldersAreLeftAlone(_LibraryCase):
             self.db.set_include_ai_folders(enabled)
             yield enabled
 
-    def test_scan_does_not_walk_into_them_but_keeps_their_records(self):
+    def test_scan_imports_them_and_keeps_their_records(self):
         fid = self.add("カテゴリー別/_MY_仕事用/a.jpg")
-        self.write("_MY_趣味/not_registered.jpg")
+        self.write("_MY_趣味/put_by_hand.jpg")
         self.write("x.jpg")
-        for enabled in self.both_modes():
+        for _ in self.both_modes():
             run_scan(self.db, self.root)
-            self.assertEqual(self.registered(), {"カテゴリー別/_MY_仕事用/a.jpg", "x.jpg"})
-            self.assertEqual(count_disk_files(self.root, include_ai_folders=enabled), 1)
-            self.assertEqual(self.db.get_root_scope_stats(self.root)["scan_scope"], 1)
+            self.assertEqual(
+                self.registered(), {"カテゴリー別/_MY_仕事用/a.jpg", "_MY_趣味/put_by_hand.jpg", "x.jpg"})
+            self.assertEqual(compare_with_disk(self.db, self.root)["disk_count"], 3)
+            self.assertEqual(self.db.get_root_scope_stats(self.root)["unsorted"], 1)
+            self.assertEqual([r[1] for r in self.db.get_files_needing_embedding(MODEL)],
+                             [os.path.join(self.root, "x.jpg")])
         with self.db.lock:
             left = self.db.conn.execute(
                 "SELECT COUNT(*) FROM file_embeddings WHERE file_id = ?", (fid,)).fetchone()[0]

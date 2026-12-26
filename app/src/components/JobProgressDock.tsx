@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { api } from '../api/client'
+import { isQuietAutoScan } from '../types/jobs'
 import { JobControls } from './JobControls'
 import { Spinner } from './Spinner'
 import { KIND_LABELS, STICKY_DONE_KINDS, getJobActiveLabel, useOnJobFinished } from './useJobStatus'
@@ -91,6 +92,7 @@ export function JobProgressDock() {
     finishedAt >= mountedAtSec &&
     kind != null &&
     STICKY_DONE_KINDS.has(kind) &&
+    !isQuietAutoScan(job?.result) &&
     dismissedAt !== finishedAt
 
   useEffect(() => {

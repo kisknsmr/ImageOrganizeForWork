@@ -6,9 +6,14 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
+
+from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from src.api import state
+from src.api_server import app
 from src.services.preprocess_service import (
     MOVIES_DIR,
     OTHERS_DIR,
@@ -17,6 +22,7 @@ from src.services.preprocess_service import (
     summarize_empty_dirs,
     summarize_folder,
     run_preprocess,
+    sorted_parent,
 )
 
 
@@ -318,6 +324,48 @@ class TestRemoveEmptyDirs(unittest.TestCase):
         self.assertTrue(result["stopped"])
         self.assertEqual(result["removed"], 0)
         self.assertTrue(self._exists(os.path.join("a", "b")))
+
+
+class TestFolderAlreadySorted(unittest.TestCase):
+    """振り分け済みの 01/02/03 の中を選ぶと、01 Pictures/01 Pictures ができて写真が一段深く移ってしまう。"""
+
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp()
+        self.pictures = os.path.join(self.temp_dir, PICTURES_DIR)
+        self.photo = os.path.join(self.pictures, "旅行", "a.jpg")
+        os.makedirs(os.path.dirname(self.photo))
+        with open(self.photo, "wb") as fp:
+            fp.write(b"x")
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+
+    def test_finds_the_folder_that_should_be_chosen(self):
+        self.assertIsNone(sorted_parent(self.temp_dir))
+        self.assertEqual(sorted_parent(self.pictures), self.temp_dir)
+        self.assertEqual(sorted_parent(self.pictures.lower() + os.sep), self.temp_dir.lower())
+        self.assertEqual(sorted_parent(os.path.dirname(self.photo)), self.temp_dir)
+        self.assertEqual(sorted_parent(os.path.join(self.pictures, PICTURES_DIR, "旅行")), self.temp_dir)
+
+    def test_similar_name_is_not_a_sorted_folder(self):
+        self.assertIsNone(sorted_parent(os.path.join(self.temp_dir, "01 Pictures 2025", "旅行")))
+
+    def test_start_is_refused_and_nothing_moves(self):
+        client = TestClient(app)
+        for folder in (self.pictures, os.path.dirname(self.photo)):
+            with mock.patch.object(state, "start_job") as start_job:
+                res = client.post("/api/preprocess/start", json={"root_path": folder})
+            self.assertEqual(res.status_code, 400)
+            self.assertIn(self.temp_dir, res.json()["detail"])
+            start_job.assert_not_called()
+        self.assertTrue(os.path.exists(self.photo))
+
+    def test_check_tells_which_folder_to_choose(self):
+        client = TestClient(app)
+        inside = client.get("/api/preprocess/check", params={"root_path": self.pictures}).json()
+        self.assertEqual((inside["valid"], inside["sorted_parent"], inside["total"]), (True, self.temp_dir, 0))
+        outside = client.get("/api/preprocess/check", params={"root_path": self.temp_dir}).json()
+        self.assertEqual((outside["valid"], outside["sorted_parent"]), (True, None))
 
 
 if __name__ == "__main__":

@@ -150,7 +150,7 @@ class TestAiCategoryService(unittest.TestCase):
 
     def test_ai_prefixed_folders_excluded_from_scan_preprocess_and_discovery(self) -> None:
         from src.services.preprocess_service import scan_folder
-        from src.services.scan_analyze_service import count_disk_files, run_scan
+        from src.services.scan_analyze_service import compare_with_disk, run_scan
 
         ids = [self._add_file_with_vec(f"raw/golf_{i}.jpg", axis=0) for i in range(5)]
         self._add_file_with_vec("raw/meal_0.jpg", axis=1)
@@ -176,9 +176,9 @@ class TestAiCategoryService(unittest.TestCase):
         self.assertEqual(disc["analyzed_count"], 1)
         self.assertEqual([c["name"] for c in disc["categories"]], ["食事・料理"])
 
-        # 2. 次回ディスク走査（count_disk_files / run_scan）も _AI_ゴルフ を自動除外する
-        #    （走査しないだけで、分類済みの写真の記録は消さない。消すと AI・顔の解析が失われる）
-        self.assertEqual(count_disk_files(self.root), 1)
+        # 2. 次回ディスク走査（compare_with_disk / run_scan）は _AI_ゴルフ の中も見るが、
+        #    登録済みなので増えも減りもしない（消すと AI・顔の解析が失われる）
+        self.assertEqual(compare_with_disk(self.db, self.root)["disk_count"], 6)
         res = run_scan(self.db, self.root)
         self.assertEqual((res["registered"], res["removed"]), (0, 0))
         self.assertEqual(self.db.get_file_count(), 6)
@@ -192,7 +192,7 @@ class TestAiCategoryService(unittest.TestCase):
         undone = ai_category_service.undo_move_batch(self.db, applied["batch_id"])
         self.assertEqual(undone["restored"], 5)
         self.assertFalse(os.path.exists(os.path.join(self.root, "_AI_ゴルフ")))
-        self.assertEqual(count_disk_files(self.root), 6)
+        self.assertEqual(compare_with_disk(self.db, self.root)["disk_count"], 6)
 
     def test_unreadable_and_missing_files_recorded_as_skipped_without_retry_loop(self) -> None:
         from PIL import Image
@@ -269,7 +269,7 @@ class TestAiCategoryService(unittest.TestCase):
 
     def test_videos_excluded_by_default_and_optional_include_videos(self) -> None:
         from src.services.face_service import FACE_MODEL_ID
-        from src.services.scan_analyze_service import count_disk_files, run_scan
+        from src.services.scan_analyze_service import compare_with_disk, run_scan
 
         img_path = os.path.join(self.root, "photo.jpg")
         vid_path = os.path.join(self.root, "clip.mp4")
@@ -279,8 +279,8 @@ class TestAiCategoryService(unittest.TestCase):
             f.write(b"fake-mp4")
 
         # 既定(include_videos=False)は写真のみカウント・スキャン
-        self.assertEqual(count_disk_files(self.root), 1)
-        self.assertEqual(count_disk_files(self.root, include_videos=True), 2)
+        self.assertEqual(compare_with_disk(self.db, self.root)["disk_count"], 1)
+        self.assertEqual(compare_with_disk(self.db, self.root, include_videos=True)["disk_count"], 2)
         run_scan(self.db, self.root)
         self.assertEqual(self.db.get_file_count(), 1)
 

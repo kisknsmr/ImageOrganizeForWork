@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { cleanFolderPath } from '../utils/folderDialog'
 import { FolderPicker } from './FolderPicker'
@@ -13,6 +14,7 @@ import { getApiErrorMessage, useToast } from './useToast'
 export function ImportPanel() {
   const toast = useToast()
   const stats = useQuery({ queryKey: ['stats'], queryFn: api.stats, staleTime: 5000 })
+  const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings, staleTime: 60_000 })
   const clearLibrary = useClearLibrary()
   // null = 未編集（現在の対象フォルダを自動表示）。ユーザーが変更したときだけ state を使う
   const [pathInput, setPathInput] = useState<string | null>(null)
@@ -95,11 +97,24 @@ export function ImportPanel() {
       <article className="card">
         <div className="card-header">
           <h3>整理対象のフォルダ設定</h3>
-          {currentLibraryPath ? (
-            <span className="library-target-badge active">設定済み</span>
-          ) : (
-            <span className="library-target-badge unset">未設定</span>
-          )}
+          <span className="row" style={{ gap: 8 }}>
+            {/* 分類済みの写真も動く設定。上のバーを出さないホームでも、ON のままだと気づけるようにする */}
+            {settings.data?.include_ai_folders && (
+              <Link
+                to="/settings"
+                className="library-target-badge pending"
+                style={{ textDecoration: 'none' }}
+                title="開発者モード: 仕分け済みの _AI_ フォルダも、自動分類でやり直します（クリックで設定を開く）"
+              >
+                _AI_ も自動分類
+              </Link>
+            )}
+            {currentLibraryPath ? (
+              <span className="library-target-badge active">設定済み</span>
+            ) : (
+              <span className="library-target-badge unset">未設定</span>
+            )}
+          </span>
         </div>
 
         <QueryState
@@ -176,6 +191,12 @@ export function ImportPanel() {
           )}
         </div>
 
+        <p className="muted md-body-small">
+          ※仕分け済みのフォルダ（_AI_・_MY_）の写真もライブラリに入ります。自動分類では動かしません。
+        </p>
+        <p className="muted md-body-small">
+          ※エクスプローラーで足した写真や移した写真は、アプリを開いたときに自動で反映します。すぐ反映するときは「新規写真を取り込む（差分）」を押します。消した写真の記録は、このボタンを押したときだけ消えます。
+        </p>
         <p className="muted md-body-small">
           ※「重複・ブレ解析」は掃除・品質チェックの前に実行します。リセットしても写真そのものは消えません。
         </p>

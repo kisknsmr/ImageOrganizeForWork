@@ -30,7 +30,6 @@ export function LibraryTargetBar({
   const toast = useToast()
   const queryClient = useQueryClient()
   const stats = useQuery({ queryKey: ['stats'], queryFn: api.stats, staleTime: 5000 })
-  const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings, staleTime: 60_000 })
 
   const currentRoot = cleanFolderPath(stats.data?.root_path ?? '')
   const [draftInput, setDraftInput] = useState<string | null>(null)
@@ -200,8 +199,7 @@ export function LibraryTargetBar({
           <>
             <span style={{ color: 'var(--keep)' }}>✓ フォルダ確認済み</span> · 対象ファイル{' '}
             <b>{check.data.disk_count.toLocaleString()}</b> 件 —
-            右のボタンを押すとこのフォルダを対象にして取り込みます
-            {settings.data?.include_ai_folders ? '（_AI_ フォルダも対象・_MY_ は除外）' : '（_AI_・_MY_ のフォルダは自動除外）'}
+            右のボタンを押すとこのフォルダを対象にして取り込みます（仕分け済みの _AI_・_MY_ フォルダも入ります）
           </>
         ) : (
           '別のフォルダを分類したいときは「参照...」でそのまま切り替えられます。写真を追加したときは「新規写真を取込」を押してください。'

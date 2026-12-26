@@ -11,7 +11,7 @@ import numpy as np
 
 from src.database import DatabaseManager
 from src.services import face_service
-from src.services.scan_analyze_service import count_disk_files
+from src.services.scan_analyze_service import compare_with_disk
 
 
 class TestFaceService(unittest.TestCase):
@@ -103,11 +103,11 @@ class TestFaceService(unittest.TestCase):
         self.assertTrue(os.path.isdir(person_dir))
         self.assertEqual(len(os.listdir(person_dir)), 3)
 
-        # 同一ファイル実体（ハードリンク）かつ _AI_ プレフィックスなので次回ディスク走査からは除外される
+        # 近道（ハードリンク）のある _AI_人物_ フォルダは、次回ディスク走査で数えない（元の 3 枚だけ）
         orig0 = os.path.join(self.root, "_AI_ゴルフ", "golf_0.jpg")
         link0 = os.path.join(person_dir, "golf_0.jpg")
         self.assertTrue(os.path.samefile(orig0, link0))
-        self.assertEqual(count_disk_files(self.root), 0)
+        self.assertEqual(compare_with_disk(self.db, self.root)["disk_count"], 3)
 
         # Undo: ハードリンクと空の _AI_人物_太郎 だけ消え、_AI_ゴルフ の原本は 100% 無傷！
         undone = face_service.undo_people_export_batch(self.db, out["batch_id"])

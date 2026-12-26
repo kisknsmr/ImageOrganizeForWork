@@ -37,7 +37,21 @@ export type EmptyDirsResult = {
   junk_removed: number
 }
 
-export type JobResult = PreprocessResult | EmptyDirsResult
+/** 取り込みの結果 */
+export type ScanResult = {
+  stopped: boolean
+  registered: number
+  removed: number
+  changed: number
+  relinked: number
+  /** 記録はあるのに見つからない件数（自動の取り込みだけ。記録は消していない） */
+  missing: number
+  /** アプリを開いたときの自動の取り込みか */
+  auto: boolean
+  total: number
+}
+
+export type JobResult = PreprocessResult | EmptyDirsResult | ScanResult
 
 /** ジョブ結果はジョブ種別ごとに形が違うので、kind ではなく中身で見分ける */
 export function isPreprocessResult(result: JobResult | null | undefined): result is PreprocessResult {
@@ -46,6 +60,16 @@ export function isPreprocessResult(result: JobResult | null | undefined): result
 
 export function isEmptyDirsResult(result: JobResult | null | undefined): result is EmptyDirsResult {
   return !!result && 'removed' in result
+}
+
+/** 自動の取り込みで、知らせるほどの変化が無かったか */
+export function isQuietAutoScan(result: JobResult | null | undefined): boolean {
+  return (
+    !!result &&
+    'auto' in result &&
+    result.auto &&
+    result.registered + result.relinked + result.changed + result.missing === 0
+  )
 }
 
 export type ScanJob = {
@@ -70,6 +94,8 @@ export type PreprocessMode = 'incremental' | 'full'
 export type PreprocessCheck = {
   root_path: string
   valid: boolean
+  /** 振り分け済みの 01/02/03 の中を選んだとき、代わりに選ぶべき 1 つ上のフォルダ */
+  sorted_parent: string | null
   /** 走査したファイル数 = total + already_sorted（差分モードではカテゴリ内を数えない） */
   all_files: number
   /** 振り分け対象 = unsorted + misplaced */

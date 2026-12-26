@@ -162,7 +162,7 @@ export function DiscoverStep({ vm }: { vm: AiOrganizeVM }) {
                 <h3 className="ctrl-section-title">出力先フォルダと一括移動</h3>
               </div>
               <span className="ctrl-dest-hint">
-                チェックした分だけ「{aiPrefix}カテゴリー名」フォルダへ移動（次回走査から自動除外）
+                チェックした分だけ「{aiPrefix}カテゴリー名」フォルダへ移動（次の自動分類では動かしません）
               </span>
             </div>
 

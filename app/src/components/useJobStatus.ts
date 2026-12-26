@@ -6,6 +6,7 @@ import { useToast } from './useToast'
 
 export const KIND_LABELS: Record<string, string> = {
   scan: 'スキャン',
+  auto_scan: 'フォルダの変化の反映',
   analyze: '解析',
   preprocess: '振り分け',
   empty_dirs: '空フォルダ削除',
@@ -25,6 +26,7 @@ export const KIND_LABELS: Record<string, string> = {
 /** 終わったあと、画面下の進み具合の欄（JobProgressDock）に結果をしばらく出すもの */
 export const STICKY_DONE_KINDS = new Set([
   'scan',
+  'auto_scan',
   'ai_move',
   'bulk_move',
   'ai_undo',
@@ -36,6 +38,8 @@ export const STICKY_DONE_KINDS = new Set([
 
 export function getJobActiveLabel(kind?: string): string {
   switch (kind) {
+    case 'auto_scan':
+      return 'フォルダの変化を確認中'
     case 'analyze':
       return '解析中'
     case 'preprocess':

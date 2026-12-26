@@ -6,6 +6,7 @@ import { GlobalPreviewDock } from './components/GlobalPreviewDock'
 import { JobProgressDock } from './components/JobProgressDock'
 import { PhotoPreviewProvider } from './components/PhotoPreviewContext'
 import { usePhotoPreview } from './components/photoPreviewStore'
+import { useAutoScan } from './components/useAutoScan'
 import { Sidebar } from './components/Sidebar'
 import { ToastProvider } from './components/Toast'
 import { Topbar } from './components/Topbar'
@@ -78,6 +79,7 @@ function ContentRegion() {
 }
 
 function AppShell() {
+  useAutoScan()
   const { isOpen } = usePhotoPreview()
   return (
     <div className={`app-shell ${isOpen ? 'with-inspector' : ''}`}>

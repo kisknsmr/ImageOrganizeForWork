@@ -3,7 +3,8 @@
 
 守るべき性質:
   - モードが OFF でも、再取り込みで _AI_ フォルダ内の写真の記録（AI・顔・撮影日時）は消えない
-  - ON にすると、取り込みと AI 自動分類が _AI_ フォルダの中も対象にする
+  - 取り込みは、モードに関係なく _AI_・_MY_ フォルダの写真もライブラリに入れる
+  - ON にすると、AI 自動分類が _AI_ フォルダの中も対象にする
   - 人物フォルダ（_AI_人物_*）と、近道として作ったリンクは、ON でも対象にしない（同じ写真が二重になるため）
 """
 import os
@@ -11,6 +12,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -18,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.database import DatabaseManager
 from src.services import ai_category_service
-from src.services.scan_analyze_service import count_disk_files, run_scan
+from src.services.scan_analyze_service import compare_with_disk, run_scan
 
 try:
     from fastapi.testclient import TestClient
@@ -234,6 +236,41 @@ class TestFoldersRearrangedOutsideTheApp(_LibraryCase):
         self.assertEqual(self.rel(fid), "a.jpg")
 
 
+class TestAutomaticImport(_LibraryCase):
+    """アプリを開いたときの自動の取り込み。足す・場所を直すだけで、記録は消さない"""
+
+    def auto(self) -> dict:
+        return run_scan(self.db, self.root, auto=True)
+
+    def test_adds_new_photos_and_follows_moved_ones(self):
+        fid = self.add("a.jpg")
+        self.write("_MY_仕事用/new.jpg")
+        os.rename(self.db.get_file_by_id(fid)["path"], os.path.join(self.root, "_MY_仕事用", "a.jpg"))
+        result = self.auto()
+        self.assertEqual((result["registered"], result["relinked"], result["missing"]), (1, 1, 0))
+        self.assertEqual(self.registered(), {"_MY_仕事用/a.jpg", "_MY_仕事用/new.jpg"})
+        self.assertEqual(self.db.get_file_id_by_path(os.path.join(self.root, "_MY_仕事用", "a.jpg")), fid)
+
+    def test_keeps_records_of_photos_it_cannot_find(self):
+        """一時的に外へ出しただけの写真の、AI や顔の記録を、開いただけで失わないこと。"""
+        gone = [self.add("trip/a.jpg"), self.add("_AI_ゴルフ/b.jpg")]
+        self.add("c.jpg")
+        for fid in gone:
+            os.remove(self.db.get_file_by_id(fid)["path"])
+        result = self.auto()
+        self.assertEqual((result["removed"], result["missing"]), (0, 2))
+        self.assertEqual(len(self.registered()), 3)
+        self.assertEqual(run_scan(self.db, self.root)["missing"], 0)  # ボタンで取り込めば、記録を片付ける
+        self.assertEqual(self.registered(), {"c.jpg"})
+
+    def test_video_in_sorted_folder_is_not_dropped(self):
+        self.add("_AI_ゴルフ/swing.mp4")
+        self.write("a.jpg")
+        for auto in (True, False):
+            self.assertEqual(run_scan(self.db, self.root, auto=auto)["removed"], 0)
+        self.assertIn("_AI_ゴルフ/swing.mp4", self.registered())
+
+
 class TestModeSetting(_LibraryCase):
     def test_off_by_default_and_remembered(self):
         self.assertFalse(self.db.includes_ai_folders())
@@ -252,25 +289,41 @@ class TestScanScope(_LibraryCase):
         self.write("カテゴリー別/_AI_人物・ポートレート/p.jpg")
         self.write("カテゴリー別/_AI_人物_山田/link.jpg")
 
-    def test_off_skips_ai_folders(self):
-        run_scan(self.db, self.root)
-        self.assertEqual(self.registered(), {"plain.jpg"})
-        self.assertEqual(count_disk_files(self.root), 1)
+    def test_sorted_folders_are_imported_but_not_people_folders(self):
+        """_AI_ フォルダへ手で入れた写真がライブラリに入らず、整理の対象から漏れていた。"""
+        for enabled in (False, True):
+            self.db.set_include_ai_folders(enabled)
+            run_scan(self.db, self.root)
+            self.assertEqual(self.registered(), {
+                "plain.jpg", "カテゴリー別/_AI_ゴルフ/g.jpg", "カテゴリー別/_AI_ゴルフ/夏の大会/h.jpg",
+                "カテゴリー別/_AI_人物・ポートレート/p.jpg"})
+        self.assertEqual(compare_with_disk(self.db, self.root)["disk_count"], 4)
 
-    def test_on_includes_ai_folders_but_not_people_folders(self):
-        self.db.set_include_ai_folders(True)
+    def test_imported_sorted_photos_are_not_classified_again(self):
         run_scan(self.db, self.root)
-        self.assertEqual(self.registered(), {
-            "plain.jpg", "カテゴリー別/_AI_ゴルフ/g.jpg", "カテゴリー別/_AI_ゴルフ/夏の大会/h.jpg",
-            "カテゴリー別/_AI_人物・ポートレート/p.jpg"})
-        self.assertEqual(count_disk_files(self.root, include_ai_folders=True), 4)
+        self.assertEqual([os.path.basename(r[1]) for r in self.db.get_files_needing_embedding(MODEL)], ["plain.jpg"])
 
-    def test_on_does_not_register_links_as_new_photos(self):
-        self.db.set_include_ai_folders(True)
+    def test_links_are_not_registered_as_new_photos(self):
         link = os.path.join(self.root, "カテゴリー別", "_AI_ゴルフ", "夏の大会", "h.jpg")
         self.db.record_move_history("b1", [(1, "__LINK__", link, "夏の大会")])
         run_scan(self.db, self.root)
         self.assertNotIn("カテゴリー別/_AI_ゴルフ/夏の大会/h.jpg", self.registered())
+
+    def test_link_in_a_renamed_folder_is_not_registered(self):
+        """フォルダの名前を手で変えると、近道の場所が記録と合わなくなる。同じ写真が 2 枚に増えないこと。"""
+        photo = os.path.join(self.root, "カテゴリー別", "_AI_ゴルフ", "g.jpg")
+        run_scan(self.db, self.root)
+        os.makedirs(os.path.join(self.root, "_AI_ゴルフ会"))
+        os.link(photo, os.path.join(self.root, "_AI_ゴルフ会", "g.jpg"))
+        self.assertEqual(run_scan(self.db, self.root)["registered"], 0)
+
+    def test_count_on_disk_matches_the_library(self):
+        """以前に登録済みの写真が近道の一覧にも載っていても、フォルダの枚数とライブラリの枚数がずれない。"""
+        run_scan(self.db, self.root)
+        link = os.path.join(self.root, "カテゴリー別", "_AI_ゴルフ", "夏の大会", "h.jpg")
+        self.db.record_move_history("b1", [(1, "__LINK__", link, "夏の大会")])
+        self.assertEqual(compare_with_disk(self.db, self.root)["disk_count"], len(self.registered()))
+        self.assertEqual(run_scan(self.db, self.root)["total"], len(self.registered()))
 
     def test_turning_off_again_keeps_the_records(self):
         self.db.set_include_ai_folders(True)
@@ -373,12 +426,24 @@ class TestApi(_LibraryCase):
         self.add("old.jpg")
         self.write("new.jpg")
         check = self.client.get("/api/scan/check", params={"root_path": self.root}).json()
-        self.assertEqual((check["disk_count"], check["new_on_disk"], check["total"]), (2, 1, 4))
+        self.assertEqual((check["disk_count"], check["new_on_disk"], check["total"]), (5, 1, 4))
+        self.assertEqual((check["unsorted"], check["missing_on_disk"]), (1, 0))
         self.assertFalse(check["already_up_to_date"])
 
-        self.db.set_include_ai_folders(True)
+    def test_check_tells_that_photos_were_moved_by_hand(self):
+        """枚数だけを比べると、手で移した写真（1 枚増えて 1 枚減る）に気づけない。"""
+        fid = self.add("a.jpg")
+        self.add("_AI_人物_山田/moved.jpg")
+        os.makedirs(os.path.join(self.root, "_MY_旅行"))
+        os.rename(self.db.get_file_by_id(fid)["path"], os.path.join(self.root, "_MY_旅行", "a.jpg"))
         check = self.client.get("/api/scan/check", params={"root_path": self.root}).json()
-        self.assertEqual((check["disk_count"], check["new_on_disk"]), (5, 1))
+        self.assertEqual((check["new_on_disk"], check["missing_on_disk"]), (1, 1))
+        self.assertFalse(check["already_up_to_date"])
+
+    def test_automatic_import_passes_the_flag(self):
+        with mock.patch.object(state, "start_job") as start_job:
+            self.client.post("/api/scan/start", json={"root_path": self.root, "auto": True})
+        self.assertIs(start_job.call_args.args[-1], True)
 
 
 if __name__ == "__main__":

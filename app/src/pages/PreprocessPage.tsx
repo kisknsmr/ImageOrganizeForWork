@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
 import { FolderPicker } from '../components/FolderPicker'
@@ -13,33 +13,37 @@ import { cleanFolderPath } from '../utils/folderDialog'
 
 const PREPROCESS_ROOT_KEY = 'photosortx:preprocess-root'
 
-function readSavedRoot(): string | null {
+/** 前にこのページで選んだフォルダ。上の「対象」とは別に覚え、アプリを閉じても残す。 */
+function readSavedRoot(): string {
   try {
-    return window.sessionStorage.getItem(PREPROCESS_ROOT_KEY)
+    return window.localStorage.getItem(PREPROCESS_ROOT_KEY) ?? ''
   } catch {
-    return null
+    return ''
   }
 }
 
+/**
+ * 種類別に分ける道具。取り込みや AI 分類の「対象フォルダ」とは関係なく、単独で動く。
+ * 対象フォルダを初期値にすると 01 Pictures の中を分けてしまうので、引き継がない。
+ */
 export function PreprocessPage() {
   const toast = useToast()
-  const stats = useQuery({ queryKey: ['stats'], queryFn: api.stats, staleTime: 5000 })
-  const [pathInput, setPathInput] = useState<string | null>(() => readSavedRoot())
+  const queryClient = useQueryClient()
+  const [rawPath, setRawPath] = useState(readSavedRoot)
   const [folderValid, setFolderValid] = useState<boolean | null>(null)
   const [mode, setMode] = useState<PreprocessMode>('incremental')
   const { status, jobRunning, jobKindLabel, refetchStatus } = useJobStatus()
 
-  const rawPath = pathInput ?? stats.data?.root_path ?? ''
   const rootPath = cleanFolderPath(rawPath)
 
   const handleRootChange = (next: string) => {
     const cleaned = cleanFolderPath(next)
-    setPathInput(cleaned)
+    setRawPath(cleaned)
     try {
-      if (cleaned) window.sessionStorage.setItem(PREPROCESS_ROOT_KEY, cleaned)
-      else window.sessionStorage.removeItem(PREPROCESS_ROOT_KEY)
+      if (cleaned) window.localStorage.setItem(PREPROCESS_ROOT_KEY, cleaned)
+      else window.localStorage.removeItem(PREPROCESS_ROOT_KEY)
     } catch {
-      // sessionStorage 不可環境では無視
+      // localStorage 不可環境では無視
     }
   }
 
@@ -54,9 +58,12 @@ export function PreprocessPage() {
   const wasRunning = useRef(false)
   const refetchEmptyDirs = emptyDirs.refetch
   useEffect(() => {
-    if (wasRunning.current && !jobRunning && countedPath) refetchEmptyDirs()
+    if (wasRunning.current && !jobRunning) {
+      queryClient.invalidateQueries({ queryKey: ['preprocessCheck'] })
+      if (countedPath) refetchEmptyDirs()
+    }
     wasRunning.current = jobRunning
-  }, [jobRunning, countedPath, refetchEmptyDirs])
+  }, [jobRunning, countedPath, refetchEmptyDirs, queryClient])
 
   const startPreprocess = useMutation({
     mutationFn: async () => {
@@ -135,7 +142,7 @@ export function PreprocessPage() {
       <header className="page-header">
         <h2>種類別に分ける（画像・動画・その他）</h2>
         <p className="page-subtitle">
-          今のフォルダ分けはそのままで、写真・動画・その他を 01 Pictures / 02 Movies / 03 Others に分けます。先に分けると AI 分類が速くなります。
+          選んだフォルダの写真・動画・その他を、01 Pictures / 02 Movies / 03 Others に分けます。中のフォルダ分けはそのまま残ります。単独の道具なので、ホームで選んだ対象フォルダとは関係ありません。
         </p>
       </header>
 
@@ -247,6 +254,11 @@ export function PreprocessPage() {
               ? `（うち ${preprocessResult.rechecked.toLocaleString()} 件を再分類）`
               : ''}
           </p>
+          {preprocessResult.moved > 0 && (
+            <p className="muted md-body-small">
+              分けた写真を AI 分類などで使うには、ホームで 01 Pictures を対象フォルダに選び、取り込んでください。
+            </p>
+          )}
         </article>
       )}
 
@@ -262,7 +274,7 @@ export function PreprocessPage() {
           value={rawPath}
           onChange={handleRootChange}
           disabled={busy}
-          label="振り分け対象フォルダ"
+          label="分けるフォルダ"
           countMode="preprocess"
           preprocessMode={mode}
           onValidChange={setFolderValid}
@@ -293,7 +305,7 @@ export function PreprocessPage() {
           <button
             className="button btn-fixed-primary"
             type="button"
-            disabled={!rootPath || folderValid === false || busy}
+            disabled={!rootPath || !folderValid || busy}
             onClick={() => startPreprocess.mutate()}
           >
             {startPreprocess.isPending ? <Spinner size={14} inline /> : null}

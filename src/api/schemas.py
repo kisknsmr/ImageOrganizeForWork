@@ -11,6 +11,8 @@ TRIAGE_ACTIONS = {"keep", "discard", "skip"}
 class ScanStartRequest(BaseModel):
     root_path: str = Field(..., min_length=1)
     include_videos: bool = False
+    #: アプリを開いたときの自動の取り込み（見つからない写真の記録を消さない）
+    auto: bool = False
 
 
 class OpenFolderRequest(BaseModel):
