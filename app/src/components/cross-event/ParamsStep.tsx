@@ -65,7 +65,7 @@ export function ParamsStep({ vm }: { vm: CrossEventVM }) {
             </div>
 
             <div className="ctrl-grid cols-5">
-              <label className="ctrl-field" title="この時間以上空くと別の回のイベントとして分けます">
+              <label className="ctrl-field" title="1日ごと: 同じ日の写真を1つにまとめます。時間: その時間以上空くと別のイベントに分けます">
                 <span className="ctrl-field-label">別イベントにする間隔</span>
                 <select
                   className="input"
@@ -73,8 +73,9 @@ export function ParamsStep({ vm }: { vm: CrossEventVM }) {
                   disabled={busy}
                   onChange={(e) => setGapHours(Number(e.target.value))}
                 >
+                  <option value={24}>1日ごと（標準）</option>
                   <option value={2}>2 時間</option>
-                  <option value={4}>4 時間（標準）</option>
+                  <option value={4}>4 時間</option>
                   <option value={6}>6 時間</option>
                   <option value={12}>12 時間</option>
                 </select>
@@ -82,7 +83,7 @@ export function ParamsStep({ vm }: { vm: CrossEventVM }) {
 
               <label
                 className="ctrl-field"
-                title="イベントの開始前・終了後に何時間まで関連写真を引き寄せるか"
+                title="イベントの前後、どこまでの写真を集めるか。1日以上は日付で数えます（±1日なら、前の日と次の日の全部）"
               >
                 <span className="ctrl-field-label">関連写真の前後幅</span>
                 <select
@@ -96,6 +97,9 @@ export function ParamsStep({ vm }: { vm: CrossEventVM }) {
                   <option value={2}>前後 ±2 時間（標準）</option>
                   <option value={4}>前後 ±4 時間</option>
                   <option value={6}>前後 ±6 時間</option>
+                  <option value={24}>前後 ±1 日</option>
+                  <option value={48}>前後 ±2 日</option>
+                  <option value={72}>前後 ±3 日</option>
                 </select>
               </label>
 

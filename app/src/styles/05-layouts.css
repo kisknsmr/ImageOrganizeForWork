@@ -203,7 +203,10 @@
   opacity: 1;
 }
 
+/* 枠に固定する。並びに任せると、縦長の写真が枠より高くなって上下が切れる */
 .preview-media-box img {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;

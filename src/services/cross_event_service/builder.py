@@ -70,6 +70,9 @@ def build_cross_events(
       - "all"      : 未分類 + 他 _AI_ フォルダすべて（既定）
       - "unsorted" : AI 未分類の画像のみ
       - "ai_only"  : 他 _AI_ フォルダのみ
+
+    gap_hours が 24 以上のときは「1 日ごと」。同じ日の写真は、時間や場所が離れていても 1 つにまとめる。
+    window_hours が 24 以上のときは日単位。24 なら前の日の 0 時から次の日の終わりまでを候補にする。
     """
     norm_target = os.path.normpath(target_folder.strip())
     if not norm_target or not os.path.isdir(norm_target):
@@ -131,6 +134,7 @@ def build_cross_events(
     anchors_raw.sort(key=lambda x: x["_ts"])
 
     gap_sec = max(0.5, float(gap_hours)) * 3600.0
+    by_day = gap_hours >= 24
     raw_clusters: list[list[dict]] = []
     for it in anchors_raw:
         if not raw_clusters:
@@ -153,7 +157,11 @@ def build_cross_events(
         ):
             far_gps = haversine_km(prev["lat"], prev["lon"], it["lat"], it["lon"]) > 15.0
 
-        if dt_diff > gap_sec or (not same_day and dt_diff > 7200.0) or far_gps:
+        if by_day:
+            split = not same_day
+        else:
+            split = dt_diff > gap_sec or (not same_day and dt_diff > 7200.0) or far_gps
+        if split:
             raw_clusters.append([it])
         else:
             prev_cluster.append(it)
@@ -220,8 +228,9 @@ def build_cross_events(
     # その場でオンデマンド EXIF 読み取りして、未分類写真の引き寄せ漏れを防ぐ。
     root_path = db.get_setting("root_path")
     win_sec = max(0.0, float(window_hours)) * 3600.0
+    window_days = int(window_hours // 24)
     if event_metas and win_sec >= 0:
-        coarse_pad = max(win_sec, 36.0 * 3600.0)
+        coarse_pad = max(win_sec + 24.0 * 3600.0, 36.0 * 3600.0)
         unscanned_near: list[dict] = []
         for cand in others_raw:
             if cand.get("taken_source") is not None:
@@ -257,14 +266,15 @@ def build_cross_events(
             best_ev = None
             best_dist = float("inf")
             for ev in event_metas:
-                lo = ev["start_ts"] - win_sec
-                hi = ev["end_ts"] + win_sec
-                if ts < lo or ts > hi:
-                    continue
-                # 深夜またぎの誤混入を抑えるため、イベント開始〜終了日と同日（または前後1時間以内）に限定
                 ev_start_date = datetime.fromtimestamp(ev["start_ts"]).date()
                 ev_end_date = datetime.fromtimestamp(ev["end_ts"]).date()
-                if not (ev_start_date <= cand_date <= ev_end_date):
+                if window_days:
+                    if (ev_start_date - cand_date).days > window_days or (cand_date - ev_end_date).days > window_days:
+                        continue
+                elif ts < ev["start_ts"] - win_sec or ts > ev["end_ts"] + win_sec:
+                    continue
+                # 深夜またぎの誤混入を抑えるため、イベント開始〜終了日と同日（または前後1時間以内）に限定
+                elif not (ev_start_date <= cand_date <= ev_end_date):
                     time_gap = min(abs(ts - ev["start_ts"]), abs(ts - ev["end_ts"]))
                     if time_gap > 3600.0:
                         continue

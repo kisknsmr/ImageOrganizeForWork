@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api } from '../../api/client'
 import { useJobStatus, useOnJobFinished } from '../../components/useJobStatus'
 import { getApiErrorMessage, useToast } from '../../components/useToast'
@@ -19,7 +20,10 @@ export function useAiOrganize() {
   const toast = useToast()
   const queryClient = useQueryClient()
   const { status, jobRunning, jobKindLabel, refetchStatus } = useJobStatus()
-  const [tab, setTab] = useState<OrganizeTab>('ai')
+  // ほかの画面から「イベント深掘り」で来たときは、そのフォルダを選んだ状態で始める
+  const [params] = useSearchParams()
+  const crossFolder = params.get('cross') ?? ''
+  const [tab, setTab] = useState<OrganizeTab>(crossFolder ? 'cross' : 'ai')
 
   // --- Phase 1: AI 自動カテゴリー発見 state ---
   const [strictness, setStrictness] = useState<Strictness>('normal')
@@ -319,6 +323,7 @@ export function useAiOrganize() {
     refetchStatus,
     tab,
     setTab,
+    crossFolder,
     strictness,
     setStrictness,
     photosPerGroup,

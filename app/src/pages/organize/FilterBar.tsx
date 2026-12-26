@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import type { BrowsePhotos, JudgeFilter } from '../../types'
 import { JUDGE_LABEL, type OrganizeVM } from './useOrganize'
 
@@ -50,6 +51,17 @@ export function FilterBar({ vm, counts, children }: FilterBarProps) {
             </button>
           ))}
         </div>
+        {/* 中のフォルダの写真は対象にならないので、直下に写真があるフォルダだけに出す */}
+        {(vm.current?.own.total ?? 0) > 0 && (
+          <Link
+            to={`/ai-organize?cross=${encodeURIComponent(vm.folder)}`}
+            className="wb-btn"
+            style={{ textDecoration: 'none' }}
+            title="このフォルダの写真を日ごとのイベントに分け、同じころに撮ったほかのフォルダの写真も集めます"
+          >
+            イベント深掘り
+          </Link>
+        )}
       </div>
       <div className={`toolbar-group organize-find ${children ? 'with-tools' : ''}`}>
         <input

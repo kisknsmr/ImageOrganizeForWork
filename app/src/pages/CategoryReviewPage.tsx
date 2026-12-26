@@ -469,6 +469,15 @@ export function CategoryReviewPage() {
                       </span>
                     </div>
                     <div className="ctrl-section-tools">
+                      {(activeFolder.kind === 'category' || activeFolder.kind === 'mine') && (
+                        <Link
+                          to={`/ai-organize?cross=${encodeURIComponent(activeFolder.path)}`}
+                          className="button secondary"
+                          title="このフォルダの写真を日ごとのイベントに分け、同じころに撮ったほかのフォルダの写真も集めます"
+                        >
+                          イベント深掘り
+                        </Link>
+                      )}
                       <Link
                         to={`/bulk-move?folder=${encodeURIComponent(activeFolder.path)}`}
                         className="button secondary"

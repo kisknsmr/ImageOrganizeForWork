@@ -5,18 +5,20 @@ import type { CrossCompanionMode, CrossEventSummary, CrossPullSource, ScanJob } 
 import { getApiErrorMessage, useToast } from '../useToast'
 
 export type CrossEventPanelProps = {
+  /** 最初に選んでおくフォルダ（ほかの画面から来たとき） */
+  initialFolder?: string
   jobData?: ScanJob
   jobRunning: boolean
   jobKindLabel: string
   refetchStatus: () => unknown
 }
 
-export function useCrossEvent({ jobData, jobRunning, jobKindLabel, refetchStatus }: CrossEventPanelProps) {
+export function useCrossEvent({ initialFolder = '', jobData, jobRunning, jobKindLabel, refetchStatus }: CrossEventPanelProps) {
   const toast = useToast()
   const queryClient = useQueryClient()
 
-  const [selectedFolder, setSelectedFolder] = useState<string>('')
-  const [gapHours, setGapHours] = useState(4)
+  const [selectedFolder, setSelectedFolder] = useState<string>(initialFolder)
+  const [gapHours, setGapHours] = useState(24)
   const [windowHours, setWindowHours] = useState(2)
   const [maxDistanceKm, setMaxDistanceKm] = useState(5)
   const [minAnchorCount, setMinAnchorCount] = useState(2)

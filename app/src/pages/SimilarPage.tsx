@@ -6,7 +6,15 @@ import { GroupCleaner } from '../components/group-cleaner/GroupCleaner'
 import { QueryState } from '../components/QueryState'
 import { TruncationNotice } from '../components/TruncationNotice'
 import { useSimilarGroups } from '../hooks/useCleanupQueries'
-import { formatDate } from '../utils/format'
+import type { FileItem } from '../types'
+import { formatDate, formatFileSize } from '../utils/format'
+
+/** 画像の大きさ（縦横の画素数）とファイルサイズ。大きさは右のプレビューと同じ情報を使う */
+function PhotoSize({ item }: { item: FileItem }) {
+  const { data } = useQuery({ queryKey: ['file-info', item.id], queryFn: () => api.fileInfo(item.id) })
+  const pixels = data?.width && data.height ? `${data.width.toLocaleString()} × ${data.height.toLocaleString()} · ` : ''
+  return <>{pixels + formatFileSize(data?.size ?? item.size)}</>
+}
 
 export function SimilarPage() {
   // null = 未編集。既定値はサーバー設定に追従させる
@@ -49,6 +57,8 @@ export function SimilarPage() {
             <>
               くっきり度 {typeof item.blur_score === 'number' ? Math.round(item.blur_score) : '-'} ·{' '}
               {formatDate(item.mtime)}
+              <br />
+              <PhotoSize item={item} />
             </>
           )}
           controls={

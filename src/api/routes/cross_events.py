@@ -80,8 +80,8 @@ def cross_events_exif_start(include_videos: bool = False) -> dict:
 @router.get("/api/cross-events/preview")
 def cross_events_preview(
     target_folder: str = Query(..., min_length=1),
-    gap_hours: float = Query(4.0, ge=0.5, le=48.0),
-    window_hours: float = Query(2.0, ge=0.0, le=24.0),
+    gap_hours: float = Query(24.0, ge=0.5, le=48.0),
+    window_hours: float = Query(2.0, ge=0.0, le=72.0),
     max_distance_km: float = Query(5.0, ge=0.5, le=100.0),
     min_anchor_count: int = Query(2, ge=1, le=50),
     pull_from_ai_folders: bool = True,

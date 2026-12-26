@@ -68,6 +68,7 @@ export function AiOrganizePage() {
 
       {tab === 'cross' ? (
         <CrossEventPanel
+          initialFolder={vm.crossFolder}
           jobData={status.data}
           jobRunning={jobRunning}
           jobKindLabel={jobKindLabel}
