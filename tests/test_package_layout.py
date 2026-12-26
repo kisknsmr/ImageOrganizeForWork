@@ -50,7 +50,7 @@ EXPECTED_DB_MEMBERS = {
     'get_all_custom_categories', 'get_all_files', 'get_all_files_with_info',
     'get_analyzed_files_unsorted', 'get_blurry_files', 'get_cached_geocode',
     'get_custom_categories_with_prompts', 'get_duplicate_groups', 'get_duplicate_hashes',
-    'get_embedding_stats', 'get_exif_scan_stats', 'get_face_by_id', 'get_face_scan_stats',
+    '_ai_analysis_rule', 'get_embedding_stats', 'get_exif_scan_stats', 'get_face_by_id', 'get_face_scan_stats',
     'get_file_by_id', 'get_file_count', 'get_file_id_by_path', 'get_file_status', 'get_files_by_hash',
     'get_files_in_folder', 'get_files_needing_embedding', 'get_files_needing_exif',
     'get_files_needing_face_scan', 'get_files_needing_full_hash', 'get_files_page',

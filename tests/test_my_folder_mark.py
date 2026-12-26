@@ -55,8 +55,8 @@ class TestMyFoldersAreLeftAlone(_LibraryCase):
                 self.registered(), {"カテゴリー別/_MY_仕事用/a.jpg", "_MY_趣味/put_by_hand.jpg", "x.jpg"})
             self.assertEqual(compare_with_disk(self.db, self.root)["disk_count"], 3)
             self.assertEqual(self.db.get_root_scope_stats(self.root)["unsorted"], 1)
-            self.assertEqual([r[1] for r in self.db.get_files_needing_embedding(MODEL)],
-                             [os.path.join(self.root, "x.jpg")])
+            self.assertEqual({os.path.basename(r[1]) for r in self.db.get_files_needing_embedding(MODEL)},
+                             {"put_by_hand.jpg", "x.jpg"})
         with self.db.lock:
             left = self.db.conn.execute(
                 "SELECT COUNT(*) FROM file_embeddings WHERE file_id = ?", (fid,)).fetchone()[0]
@@ -68,7 +68,7 @@ class TestMyFoldersAreLeftAlone(_LibraryCase):
         for _ in self.both_modes():
             found = [fid for c in self.discover()["categories"] for fid in c["file_ids"]]
             self.assertEqual(found, [free])
-            self.assertEqual(self.db.get_embedding_stats(MODEL)["excluded_ai"], 1)
+            self.assertEqual(self.db.get_embedding_stats(MODEL)["samples"], 1)
 
     def test_preprocess_leaves_them_in_place(self):
         self.write("_MY_仕事用/a.jpg")

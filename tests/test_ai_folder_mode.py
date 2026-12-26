@@ -299,9 +299,12 @@ class TestScanScope(_LibraryCase):
                 "カテゴリー別/_AI_人物・ポートレート/p.jpg"})
         self.assertEqual(compare_with_disk(self.db, self.root)["disk_count"], 4)
 
-    def test_imported_sorted_photos_are_not_classified_again(self):
+    def test_sorted_photos_are_analyzed_as_samples(self):
+        """リセットのあと、仕分け済みの写真が解析されず、行き先を決める見本が 0 枚になっていた。"""
         run_scan(self.db, self.root)
-        self.assertEqual([os.path.basename(r[1]) for r in self.db.get_files_needing_embedding(MODEL)], ["plain.jpg"])
+        self.assertEqual(sorted(os.path.basename(r[1]) for r in self.db.get_files_needing_embedding(MODEL)),
+                         ["g.jpg", "h.jpg", "p.jpg", "plain.jpg"])
+        self.assertEqual(self.db.get_embedding_stats(MODEL)["samples"], 3)
 
     def test_links_are_not_registered_as_new_photos(self):
         link = os.path.join(self.root, "カテゴリー別", "_AI_ゴルフ", "夏の大会", "h.jpg")
@@ -345,14 +348,15 @@ class TestReclassification(_LibraryCase):
 
     def test_off_ignores_already_sorted_photos(self):
         self.assertEqual(self.discover()["analyzed_count"], 0)
-        self.assertEqual(self.db.get_embedding_stats(MODEL)["excluded_ai"], 4)
+        stats = self.db.get_embedding_stats(MODEL)
+        self.assertEqual((stats["samples"], stats["excluded_ai"]), (3, 1))
 
     def test_on_offers_them_again(self):
         self.db.set_include_ai_folders(True)
         found = {c["name"]: sorted(c["file_ids"]) for c in self.discover()["categories"]}
         self.assertEqual(found, {"ゴルフ": sorted([self.golf, self.golf_event]), "食事・料理": [self.meal_in_golf]})
         stats = self.db.get_embedding_stats(MODEL)
-        self.assertEqual((stats["total"], stats["embedded"], stats["excluded_ai"]), (3, 3, 1))
+        self.assertEqual((stats["total"], stats["samples"], stats["excluded_ai"]), (3, 0, 1))
 
     def test_on_offers_photos_without_ai_vectors_for_analysis(self):
         self.db.set_include_ai_folders(True)

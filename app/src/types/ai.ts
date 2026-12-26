@@ -7,6 +7,8 @@ export type AiEmbeddingStats = {
   embedded: number
   skipped?: number
   pending: number
+  /** total のうち、もう分けたフォルダの写真（見本に使うだけで動かさない） */
+  samples?: number
   excluded_ai?: number
   excluded_videos?: number
 }

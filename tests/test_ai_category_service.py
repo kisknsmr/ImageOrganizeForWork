@@ -165,10 +165,9 @@ class TestAiCategoryService(unittest.TestCase):
         self.assertTrue(os.path.isdir(os.path.join(self.root, "_AI_ゴルフ")))
         self.assertFalse(os.path.exists(os.path.join(self.root, "_AI__AI_ゴルフ")))
 
-        # 1. AI 埋め込み統計 & 再発見から _AI_ゴルフ 内の 5 件が自動除外される
+        # 1. _AI_ゴルフ 内の 5 件は見本として解析するが、仕分けの候補には出さない
         stats = self.db.get_embedding_stats(ai_category_service.MODEL_ID)
-        self.assertEqual(stats["total"], 1)
-        self.assertEqual(stats["excluded_ai"], 5)
+        self.assertEqual((stats["total"], stats["samples"], stats["excluded_ai"]), (6, 5, 0))
         disc = ai_category_service.discover_categories(
             self.db, min_score=0.22, min_category_count=1, include_unknown_clusters=False,
             engine=self.engine,  # type: ignore[arg-type]

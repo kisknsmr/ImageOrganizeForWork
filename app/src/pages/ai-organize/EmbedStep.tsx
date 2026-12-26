@@ -46,9 +46,9 @@ export function EmbedStep({ vm }: { vm: AiOrganizeVM }) {
                 読込不可・不在スキップ {skippedEmbed.toLocaleString()} 件
               </span>
             )}
-            {(aiCaps.data?.embedding_stats.excluded_ai ?? 0) > 0 && (
-              <span className="status-chip" title="AI が分類したフォルダ（_AI_）と、自分で作ったフォルダ（_MY_）の写真は対象外です。_AI_ をやり直すときは、設定の「開発者モード」で対象に含められます">
-                分類済み・対象外 {(aiCaps.data?.embedding_stats.excluded_ai ?? 0).toLocaleString()} 件
+            {(aiCaps.data?.embedding_stats.samples ?? 0) > 0 && (
+              <span className="status-chip" title="もう分けたフォルダの写真も解析して、行き先を決める見本に使います。見本の写真は動かしません">
+                うち仕分け済み {(aiCaps.data?.embedding_stats.samples ?? 0).toLocaleString()} 件（見本に使用）
               </span>
             )}
             {!includeVideos && excludedVideos > 0 && (

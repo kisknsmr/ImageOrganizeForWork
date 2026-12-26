@@ -65,6 +65,21 @@ class EmbeddingsMixin(DatabaseBase):
 
         return is_excluded
 
+    def _ai_analysis_rule(self) -> Callable[[str], bool]:
+        """
+        AI 特徴解析をしない写真のパスかどうかを答える関数を返す。
+
+        もう分けたフォルダの写真は、動かさないが、行き先を決める見本に使うので解析する。
+        外すのは、ほかの写真への近道（人物フォルダ・リンク）だけ。
+        """
+        links = self._link_dest_keys()
+
+        def is_shortcut(path: str) -> bool:
+            return is_in_ai_folder(path, AI_PEOPLE_PREFIX) or (
+                bool(links) and os.path.normcase(os.path.normpath(path)) in links)
+
+        return is_shortcut
+
     def get_files_needing_embedding(
         self,
         model_name: str,
@@ -74,7 +89,7 @@ class EmbeddingsMixin(DatabaseBase):
     ) -> List[Tuple[int, str, str]]:
         """指定モデルの埋め込みが未計算のファイル (id, path, extension) を返す（既定は画像のみ）。"""
         root_path = self.get_setting("root_path")
-        is_excluded = self._ai_exclusion_rule()
+        is_shortcut = self._ai_analysis_rule()
         with self.lock:
             try:
                 rows = self.conn.execute(
@@ -92,7 +107,7 @@ class EmbeddingsMixin(DatabaseBase):
                 for fid, path, ext in rows:
                     if root_path and not path_under_root(path, root_path):
                         continue
-                    if is_excluded(path):
+                    if is_shortcut(path):
                         continue
                     if not include_videos and self._is_video_entry(path, ext):
                         continue
@@ -105,9 +120,14 @@ class EmbeddingsMixin(DatabaseBase):
                 return []
 
     def get_embedding_stats(self, model_name: str, include_videos: bool = False) -> dict:
-        """現在のライブラリに対する AI 埋め込み進捗を返す（既定は画像のみ・動画除外）。"""
+        """
+        現在のライブラリに対する AI 埋め込み進捗を返す（既定は画像のみ・動画除外）。
+
+        samples は total のうち、もう分けたフォルダの写真（見本に使うだけで動かさない）の枚数。
+        """
         root_path = self.get_setting("root_path")
-        is_excluded = self._ai_exclusion_rule()
+        is_sorted = self._ai_exclusion_rule()
+        is_shortcut = self._ai_analysis_rule()
         with self.lock:
             try:
                 rows = self.conn.execute(
@@ -121,18 +141,21 @@ class EmbeddingsMixin(DatabaseBase):
                 total = 0
                 embedded = 0
                 skipped = 0
+                samples = 0
                 excluded_ai = 0
                 excluded_videos = 0
                 for path, ext, eid, dim in rows:
                     if root_path and not path_under_root(path, root_path):
                         continue
-                    if is_excluded(path):
+                    if is_shortcut(path):
                         excluded_ai += 1
                         continue
                     if not include_videos and self._is_video_entry(path, ext):
                         excluded_videos += 1
                         continue
                     total += 1
+                    if is_sorted(path):
+                        samples += 1
                     if eid is not None:
                         if (dim or 0) > 0:
                             embedded += 1
@@ -144,6 +167,7 @@ class EmbeddingsMixin(DatabaseBase):
                     "embedded": embedded,
                     "skipped": skipped,
                     "pending": max(0, total - embedded - skipped),
+                    "samples": samples,
                     "excluded_ai": excluded_ai,
                     "excluded_videos": excluded_videos,
                 }
@@ -155,6 +179,7 @@ class EmbeddingsMixin(DatabaseBase):
                     "embedded": 0,
                     "skipped": 0,
                     "pending": 0,
+                    "samples": 0,
                     "excluded_ai": 0,
                     "excluded_videos": 0,
                 }
